@@ -70,5 +70,15 @@ Testing Wasm implementations will utilize [Google Chrome](https://chrome.google.
 ### Implementation Documentation
 To view the documentation of a generated Rust implementation, navigate to the directory of the desired pattern and run `cargo doc --open --no-deps`.
 
+### Formal Verification
+Run `make verify` (from `src`) to syntax- and type-check all generated ProVerif models with `proverif -parse-only`, or run `./src/util/verify.sh [PATTERN ...]` to verify specific patterns (supports `--all`, `--mode=active|passive|both`, and `--skip=...`).
+
+### Releasing a New Version
+To prepare a release across the entire codebase, run from `src`:
+```
+make release VERSION=1.0.8
+```
+You can pass an explicit semver (`X.Y.Z`) or `major` / `minor` / `patch`, plus optional flags via `RELEASE_ARGS` (or directly with `node src/util/release.js <version> [--dry-run] [--skip-tests] [--commit] [--tag]`). This updates all version metadata (`versions.json`, `package.json`, `Cargo.toml`, `README.md`, `html/cmd/index.html`), regenerates the parser, ProVerif models, Go/Rust/Wasm implementations, and HTML compendium, runs verification checks, and cleans temporary build artifacts.
+
 ### Contributors and License
 Authored by [Symbolic Software](https://symbolic.software). Released under the GNU General Public License, version 3.

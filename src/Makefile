@@ -26,6 +26,16 @@ tests:
 html:
 	@cd util && bash genHtml.sh
 
+verify:
+	@cd util && bash verify.sh --parse-only
+
+release:
+	@if [ -z "$(VERSION)" ]; then \
+		echo "Usage: make release VERSION=<X.Y.Z|major|minor|patch> [RELEASE_ARGS='--dry-run|--skip-tests|--commit|--tag']"; \
+		exit 1; \
+	fi
+	@node util/release.js $(VERSION) $(RELEASE_ARGS)
+
 clean:
 	@/bin/echo -n "[NoiseExplorer] Cleaning up... "
 	@rm -rf ../implementations/rs/target
@@ -37,7 +47,8 @@ clean:
 	@rm -rf ../implementations/wasm/*/pkg
 	@rm -f ../implementations/wasm/*/Cargo.lock
 	@rm -f ../implementations/go/go.mod ../implementations/go/go.sum
+	@rm -f ../implementations/go/tests/go.mod ../implementations/go/tests/go.sum
 	@rm -f ../implementations/go/tests/*/go.mod ../implementations/go/tests/*/go.sum
 	@/bin/echo " OK."
 
-.PHONY: dependencies parser models implementations wasm tests html clean
+.PHONY: dependencies parser models implementations wasm tests html verify release clean
