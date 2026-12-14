@@ -8,47 +8,61 @@ func incrementNonce(n uint64) uint64 {
 
 func dh(private_key [32]byte, public_key [32]byte) [32]byte {
 	var ss [32]byte
-	curve25519.ScalarMult(&ss, &private_key, &public_key)
+	out, err := curve25519.X25519(private_key[:], public_key[:])
+	if err == nil {
+		copy(ss[:], out)
+	}
 	return ss
 }
 
 func generateKeypair() keypair {
 	var public_key [32]byte
 	var private_key [32]byte
-	_, _ = rand.Read(private_key[:])
-	curve25519.ScalarBaseMult(&public_key, &private_key)
-	if validatePublicKey(public_key[:]) {
-		return keypair{public_key, private_key}
+	for {
+		if _, err := rand.Read(private_key[:]); err != nil {
+			panic(err)
+		}
+		public_key = generatePublicKey(private_key)
+		if !isEmptyKey(public_key) && validatePublicKey(public_key[:]) {
+			return keypair{public_key, private_key}
+		}
 	}
-	return generateKeypair()
 }
 
 func generatePublicKey(private_key [32]byte) [32]byte {
 	var public_key [32]byte
-	curve25519.ScalarBaseMult(&public_key, &private_key)
+	out, err := curve25519.X25519(private_key[:], curve25519.Basepoint)
+	if err == nil {
+		copy(public_key[:], out)
+	}
 	return public_key
 }
 
 func encrypt(k [32]byte, n uint64, ad []byte, plaintext []byte) []byte {
 	var nonce [12]byte
-	var ciphertext []byte
 	enc, _ := chacha20poly1305.New(k[:])
 	binary.LittleEndian.PutUint64(nonce[4:], n)
-	ciphertext = enc.Seal(nil, nonce[:], plaintext, ad)
-	return ciphertext
+	return enc.Seal(nil, nonce[:], plaintext, ad)
 }
 
 func decrypt(k [32]byte, n uint64, ad []byte, ciphertext []byte) (bool, []byte, []byte) {
 	var nonce [12]byte
-	var plaintext []byte
 	enc, err := chacha20poly1305.New(k[:])
+	if err != nil {
+		return false, ad, nil
+	}
 	binary.LittleEndian.PutUint64(nonce[4:], n)
-	plaintext, err = enc.Open(nil, nonce[:], ciphertext, ad)
+	plaintext, err := enc.Open(nil, nonce[:], ciphertext, ad)
 	return (err == nil), ad, plaintext
 }
 
 func getHash(a []byte, b []byte) [32]byte {
-	return blake2s.Sum256(append(a, b...))
+	h, _ := blake2s.New256(nil)
+	h.Write(a)
+	h.Write(b)
+	var out [32]byte
+	h.Sum(out[:0])
+	return out
 }
 
 func hashProtocolName(protocolName []byte) [32]byte {
@@ -71,8 +85,8 @@ func getHkdf(ck [32]byte, ikm []byte) ([32]byte, [32]byte, [32]byte) {
 	var k2 [32]byte
 	var k3 [32]byte
 	output := hkdf.New(blake2HkdfInterface, ikm[:], ck[:], []byte{})
-	io.ReadFull(output, k1[:])
-	io.ReadFull(output, k2[:])
-	io.ReadFull(output, k3[:])
+	_, _ = io.ReadFull(output, k1[:])
+	_, _ = io.ReadFull(output, k2[:])
+	_, _ = io.ReadFull(output, k3[:])
 	return k1, k2, k3
 }

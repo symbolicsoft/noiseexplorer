@@ -43,8 +43,8 @@ letfun initializeSymmetric(protocol_name:bitstring) =
 
 letfun mixKey(ss:symmetricstate, input_key_material:key) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (ck:key, temp_k:key, output_3:key) = hkdf(ck, input_key_material) in
-	symmetricstatepack(initializeKey(temp_k), ck, h).
+	let (ck1:key, temp_k:key, output_3:key) = hkdf(ck, input_key_material) in
+	symmetricstatepack(initializeKey(temp_k), ck1, h).
 
 letfun mixHash(ss:symmetricstate, data:bitstring) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
@@ -52,9 +52,9 @@ letfun mixHash(ss:symmetricstate, data:bitstring) =
 
 letfun mixKeyAndHash(ss:symmetricstate, input_key_material:key) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (ck:key, temp_h:key, temp_k:key) = hkdf(ck, input_key_material) in
-	let (cs:cipherstate, temp_ck:key, h:bitstring) = symmetricstateunpack(mixHash(symmetricstatepack(cs, ck, h), key2bit(temp_h))) in
-	symmetricstatepack(initializeKey(temp_k), ck, h).
+	let (ck1:key, temp_h:key, temp_k:key) = hkdf(ck, input_key_material) in
+	let (cs1:cipherstate, temp_ck:key, h1:bitstring) = symmetricstateunpack(mixHash(symmetricstatepack(cs, ck1, h), key2bit(temp_h))) in
+	symmetricstatepack(initializeKey(temp_k), ck1, h1).
 	
 letfun getHandshakeHash(ss:symmetricstate) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
@@ -74,7 +74,7 @@ letfun decryptAndHash(ss:symmetricstate, ciphertext:bitstring) =
 
 letfun split(ss:symmetricstate) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (temp_k1:key, temp_k2:key, temp_k3:key) = hkdf(ck, bit2key(zero)) in
+	let (temp_k1:key, temp_k2:key, temp_k3:key) = hkdf(ck, bit2key(empty)) in
 	let cs1 = initializeKey(temp_k1) in
 	let cs2 = initializeKey(temp_k2) in
 	(ss, cs1, cs2).

@@ -66,32 +66,6 @@ const NOISE2GO = {
 		return r;
 	};
 
-	const messagesSendStatic = (pattern) => {
-		let r = -1;
-		pattern.messages.forEach((message, i) => {
-			if (
-				(message.dir === 'send') &&
-				(message.tokens.indexOf('s') >= 0)
-			) {
-				r = i;
-			}
-		});
-		return r;
-	};
-
-	const messagesRecvStatic = (pattern) => {
-		let r = -1;
-		pattern.messages.forEach((message, i) => {
-			if (
-				(message.dir === 'recv') &&
-				((message.tokens.indexOf('s') >= 0))
-			) {
-				r = i;
-			}
-		});
-		return r;
-	};
-
 	const messagesPsk = (pattern) => {
 		let r = -1;
 		pattern.messages.forEach((message, i) => {
@@ -118,36 +92,51 @@ const NOISE2GO = {
 				r = i;
 				break;
 			}
-		};
+		}
 		return r;
 	};
 
-	const typeFuns = (pattern) => {
+	const typeFuns = () => {
 		return [''];
 	};
 
 	const initializeFun = (pattern, initiator, suffix) => {
+		let hasPreE = preMessagesSendEphemeral(pattern) || preMessagesRecvEphemeral(pattern);
+		let hasPsk = messagesPsk(pattern) >= 0;
 		let preMessageTokenParsers = {
 			send: {
-				e: `mixHash(&ss, e.public_key[:])`,
+				e: hasPsk ?
+					`mixHash(&ss, e.public_key[:])\n\tmixKey(&ss, e.public_key)` :
+					`mixHash(&ss, e.public_key[:])`,
 				s: `mixHash(&ss, s.public_key[:])`,
-				'e, s': `mixHash(mixHash(&ss, e.public_key[:]), s.public_key[:])`
+				'e, s': hasPsk ?
+					`mixHash(&ss, e.public_key[:])\n\tmixKey(&ss, e.public_key)\n\tmixHash(&ss, s.public_key[:])` :
+					`mixHash(&ss, e.public_key[:])\n\tmixHash(&ss, s.public_key[:])`
 			},
 			recv: {
-				e: `mixHash(&ss, re[:])`,
+				e: hasPsk ?
+					`mixHash(&ss, re[:])\n\tmixKey(&ss, re)` :
+					`mixHash(&ss, re[:])`,
 				s: `mixHash(&ss, rs[:])`,
-				'e, s': `mixHash(&mixHash(ss, re[:]), rs[:])`
+				'e, s': hasPsk ?
+					`mixHash(&ss, re[:])\n\tmixKey(&ss, re)\n\tmixHash(&ss, rs[:])` :
+					`mixHash(&ss, re[:])\n\tmixHash(&ss, rs[:])`
 			}
 		};
+		let extraParams = hasPreE ? ', e keypair, re [32]byte' : '';
 		let initFun = [
-			`func initialize${suffix}(prologue []byte, s keypair, rs [32]byte, psk [32]byte) handshakestate {`,
-			`var ss symmetricstate`,
-			`var e keypair`,
-			`var re [32]byte`,
+			`func initialize${suffix}(prologue []byte, s keypair, rs [32]byte, psk [32]byte${extraParams}) handshakestate {`,
+			`var ss symmetricstate`
+		];
+		if (!hasPreE) {
+			initFun.push(`var e keypair`);
+			initFun.push(`var re [32]byte`);
+		}
+		initFun = initFun.concat([
 			`name := []byte("Noise_${pattern.name}_25519_ChaChaPoly_BLAKE2s")`,
 			`ss = initializeSymmetric(name)`,
 			`mixHash(&ss, prologue)`
-		];
+		]);
 		pattern.preMessages.forEach((preMessage) => {
 			let dir = preMessage.dir;
 			if (!initiator) {
@@ -166,13 +155,37 @@ const NOISE2GO = {
 		];
 	};
 
-	const writeMessageFun = (message, hasPsk, initiator, isFinal, suffix) => {
+	const computeMessageOverhead = (message, hasPsk, hasKeyBefore) => {
+		let hasKey = hasKeyBefore;
+		let overhead = 0;
+		message.tokens.forEach((token) => {
+			if (token === 'e') {
+				overhead += 32;
+				if (hasPsk) {
+					hasKey = true;
+				}
+			} else if (token === 's') {
+				overhead += hasKey ? 48 : 32;
+			} else if (token === 'ee' || token === 'es' || token === 'se' || token === 'ss' || token === 'psk') {
+				hasKey = true;
+			}
+		});
+		if (hasKey) {
+			overhead += 16;
+		}
+		return { overhead, hasKeyAfter: hasKey };
+	};
+
+	const writeMessageFun = (message, hasPsk, initiator, isFinal, overhead, suffix) => {
 		let ePskFill = hasPsk ?
 			`mixKey(&hs.ss, hs.e.public_key)` : `/* No PSK, so skipping mixKey */`;
 		let esInitiatorFill = initiator ?
 			`mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))` : `mixKey(&hs.ss, dh(hs.s.private_key, hs.re))`;
 		let seInitiatorFill = initiator ?
 			`mixKey(&hs.ss, dh(hs.s.private_key, hs.re))` : `mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))`;
+		let errorReturn = isFinal ?
+			`return emptyKey, messageBuffer, cipherstate{}, cipherstate{}, err` :
+			`return hs, messageBuffer, err`;
 		let finalFill = isFinal ? [
 			`cs1, cs2 := split(&hs.ss)`,
 			`return hs.ss.h, messageBuffer, cs1, cs2, err`
@@ -180,6 +193,7 @@ const NOISE2GO = {
 			`return hs, messageBuffer, err`
 		];
 		let isBeyondFinal = (message.tokens.length === 0);
+		let maxPayload = isBeyondFinal ? 'maxMessage - 16' : `maxMessage - ${overhead}`;
 		let writeFunDeclaration = isBeyondFinal ?
 			`func writeMessageRegular(cs *cipherstate, payload []byte) (*cipherstate, messagebuffer, error) {` :
 			`func writeMessage${suffix}(hs *handshakestate, payload []byte) (${isFinal? `[32]byte, messagebuffer, cipherstate, cipherstate, error` : `*handshakestate, messagebuffer, error`}) {`;
@@ -195,7 +209,7 @@ const NOISE2GO = {
 				`copy(spk[:], hs.s.public_key[:])`,
 				`_, ns, err = encryptAndHash(&hs.ss, spk)`,
 				`if err != nil {`,
-				`\t${isBeyondFinal ? `return cs, messageBuffer, err` : finalFill.join(`\n`)}`,
+				`\t${isBeyondFinal ? `return cs, messageBuffer, err` : errorReturn}`,
 				`}`
 			].join(`\n\t`),
 			ee: [
@@ -218,7 +232,11 @@ const NOISE2GO = {
 			writeFunDeclaration,
 			`var err error`,
 			`var messageBuffer messagebuffer`,
-			`ne, ns, ciphertext := emptyKey, []byte{}, []byte{}`
+			`ne, ns, ciphertext := emptyKey, []byte{}, []byte{}`,
+			`if len(payload) > ${maxPayload} {`,
+			`\terr = errors.New("unsupported message length")`,
+			`\t${isBeyondFinal ? `return cs, messageBuffer, err` : errorReturn}`,
+			`}`
 		];
 		message.tokens.forEach((token) => {
 			writeFun.push(messageTokenParsers[token]);
@@ -232,7 +250,7 @@ const NOISE2GO = {
 		] : [
 			`_, ciphertext, err = encryptAndHash(&hs.ss, payload)`,
 			`if err != nil {`,
-			`\t${finalFill.join(`\n\t\t`)}`,
+			`\t${errorReturn}`,
 			`}`,
 			`messageBuffer = messagebuffer{ne, ns, ciphertext}`,
 		]);
@@ -243,13 +261,16 @@ const NOISE2GO = {
 	const writeMessageFuns = (pattern) => {
 		let writeFuns = [];
 		let finalKex = finalKeyExchangeMessage(pattern);
+		let hasPsk = messagesPsk(pattern) >= 0;
+		let hasKey = hasPsk && (preMessagesSendEphemeral(pattern) || preMessagesRecvEphemeral(pattern));
 		for (let i = 0; i < pattern.messages.length; i++) {
 			let message = pattern.messages[i];
-			let hasPsk = messagesPsk(pattern) >= 0;
 			let initiator = (message.dir === 'send');
 			let isFinal = (i === finalKex);
+			let { overhead, hasKeyAfter } = computeMessageOverhead(message, hasPsk, hasKey);
+			hasKey = hasKeyAfter;
 			writeFuns.push(
-				writeMessageFun(message, hasPsk, initiator, isFinal, util.abc[i])
+				writeMessageFun(message, hasPsk, initiator, isFinal, overhead, util.abc[i])
 			);
 			if (i > finalKex) {
 				break;
@@ -260,40 +281,50 @@ const NOISE2GO = {
 
 	const readMessageFun = (message, hasPsk, initiator, isFinal, suffix) => {
 		let ePskFill = hasPsk ?
-			`mixKey(&hs.ss, hs.re)` : `/* No PSK, so skipping mixKey */`;
+			`mixKey(&state.ss, state.re)` : `/* No PSK, so skipping mixKey */`;
 		let esInitiatorFill = initiator ?
-			`mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))` : `mixKey(&hs.ss, dh(hs.s.private_key, hs.re))`;
+			`mixKey(&state.ss, dh(state.e.private_key, state.rs))` : `mixKey(&state.ss, dh(state.s.private_key, state.re))`;
 		let seInitiatorFill = initiator ?
-			`mixKey(&hs.ss, dh(hs.s.private_key, hs.re))` : `mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))`;
+			`mixKey(&state.ss, dh(state.s.private_key, state.re))` : `mixKey(&state.ss, dh(state.e.private_key, state.rs))`;
+		let errorReturn = isFinal ?
+			`return emptyKey, []byte{}, false, cipherstate{}, cipherstate{}, err` :
+			`return hs, []byte{}, false, err`;
 		let finalFill = isFinal ? [
+			`*hs = state`,
 			`cs1, cs2 := split(&hs.ss)`,
-			`return hs.ss.h, plaintext, (valid1 && valid2), cs1, cs2, err`
+			`return hs.ss.h, plaintext, true, cs1, cs2, nil`
 		] : [
-			`return hs, plaintext, (valid1 && valid2), err`
+			`*hs = state`,
+			`return hs, plaintext, true, nil`
 		];
 		let isBeyondFinal = (message.tokens.length === 0);
+		let hasE = message.tokens.indexOf('e') >= 0;
 		let readFunDeclaration = isBeyondFinal ?
 			`func readMessageRegular(cs *cipherstate, message *messagebuffer) (*cipherstate, []byte, bool, error) {` :
 			`func readMessage${suffix}(hs *handshakestate, message *messagebuffer) (${isFinal? `[32]byte, []byte, bool, cipherstate, cipherstate, error` : `*handshakestate, []byte, bool, error`}) {`;
 		let messageTokenParsers = {
 			e: [
-				`if validatePublicKey(message.ne[:]) {`,
-				`\ths.re = message.ne`,
+				`if !validatePublicKey(message.ne[:]) {`,
+				`\terr = errors.New("invalid public key")`,
+				`\t${errorReturn}`,
 				`}`,
-				`mixHash(&hs.ss, hs.re[:])`,
+				`state.re = message.ne`,
+				`mixHash(&state.ss, state.re[:])`,
 				ePskFill
 			].join(`\n\t`),
 			s: [
-				`_, ns, valid1, err := decryptAndHash(&hs.ss, message.ns)`,
-				`if err != nil {`,
-				`\t${isBeyondFinal? `return cs, plaintext, valid2, err` : finalFill.join(`\n`)}`,
+				`_, ns, valid1, err := decryptAndHash(&state.ss, message.ns)`,
+				`if err != nil || !valid1 {`,
+				`\t${errorReturn}`,
 				`}`,
-				`if valid1 && len(ns) == 32 && validatePublicKey(message.ns[:]) {`,
-				`\tcopy(hs.rs[:], ns)`,
+				`if len(ns) != 32 || !validatePublicKey(ns) {`,
+				`\terr = errors.New("invalid public key")`,
+				`\t${errorReturn}`,
 				`}`,
+				`copy(state.rs[:], ns)`,
 			].join(`\n\t`),
 			ee: [
-				`mixKey(&hs.ss, dh(hs.e.private_key, hs.re))`
+				`mixKey(&state.ss, dh(state.e.private_key, state.re))`
 			].join(`\n\t`),
 			es: [
 				esInitiatorFill
@@ -302,10 +333,10 @@ const NOISE2GO = {
 				seInitiatorFill
 			].join(`\n\t`),
 			ss: [
-				`mixKey(&hs.ss, dh(hs.s.private_key, hs.rs))`
+				`mixKey(&state.ss, dh(state.s.private_key, state.rs))`
 			].join(`\n\t`),
 			psk: [
-				`mixKeyAndHash(&hs.ss, hs.psk)`
+				`mixKeyAndHash(&state.ss, state.psk)`
 			].join(`\n\t`)
 		};
 		let readFun = [
@@ -315,6 +346,13 @@ const NOISE2GO = {
 			`var valid2 bool = false`,
 			isBeyondFinal ? `/* No encrypted keys */` : `var valid1 bool = true`
 		];
+		if (!isBeyondFinal) {
+			readFun.push(`if ${hasE ? '32 + ' : ''}len(message.ns) + len(message.ciphertext) > maxMessage {`);
+			readFun.push(`\terr = errors.New("unsupported message length")`);
+			readFun.push(`\t${errorReturn}`);
+			readFun.push(`}`);
+			readFun.push(`state := *hs`);
+		}
 		message.tokens.forEach((token) => {
 			readFun.push(messageTokenParsers[token]);
 		});
@@ -322,7 +360,10 @@ const NOISE2GO = {
 			`_, plaintext, valid2, err = decryptWithAd(cs, []byte{}, message.ciphertext)`,
 			`return cs, plaintext, valid2, err`
 		] : [
-			`_, plaintext, valid2, err = decryptAndHash(&hs.ss, message.ciphertext)`,
+			`_, plaintext, valid2, err = decryptAndHash(&state.ss, message.ciphertext)`,
+			`if err != nil || !(valid1 && valid2) {`,
+			`\t${errorReturn}`,
+			`}`,
 			`${finalFill.join('\n\t')}`
 		]);
 		return `${readFun.join('\n\t')}\n}`;
@@ -331,9 +372,9 @@ const NOISE2GO = {
 	const readMessageFuns = (pattern) => {
 		let readFuns = [];
 		let finalKex = finalKeyExchangeMessage(pattern);
+		let hasPsk = messagesPsk(pattern) >= 0;
 		for (let i = 0; i < pattern.messages.length; i++) {
 			let message = pattern.messages[i];
-			let hasPsk = messagesPsk(pattern) >= 0;
 			let initiator = (message.dir === 'recv');
 			let isFinal = (i === finalKex);
 			readFuns.push(
@@ -346,41 +387,44 @@ const NOISE2GO = {
 		return readFuns;
 	};
 
-	const events = (pattern) => {
+	const events = () => {
 		return [];
 	};
 
-	const queries = (pattern) => {
+	const queries = () => {
 		return [];
 	};
 
-	const globals = (pattern) => {
+	const globals = () => {
 		return [];
 	};
 
-	const initiatorFun = (pattern) => {
+	const initiatorFun = () => {
 		return [];
 	};
 
-	const responderFun = (pattern) => {
+	const responderFun = () => {
 		return [];
 	};
 
-	let repeatingKeysQueryFun = (pattern) => {
+	const repeatingKeysQueryFun = () => {
 		return [];
 	};
 
 	const processFuns = (pattern, isOneWayPattern) => {
 		let hasPsk = messagesPsk(pattern) >= 0;
+		let hasPreE = preMessagesSendEphemeral(pattern) || preMessagesRecvEphemeral(pattern);
 		let finalKex = finalKeyExchangeMessage(pattern);
+		let extraParamDecl = hasPreE ? ', e keypair, re [32]byte' : '';
+		let extraParamPass = hasPreE ? ', e, re' : '';
 		let initSession = [
-			`func InitSession(initiator bool, prologue []byte, s keypair, rs [32]byte${hasPsk? ', psk [32]byte' : ''}) noisesession {`,
+			`func InitSession(initiator bool, prologue []byte, s keypair, rs [32]byte${hasPsk? ', psk [32]byte' : ''}${extraParamDecl}) noisesession {`,
 			`\tvar session noisesession`,
 			`\t${hasPsk? '/* PSK defined by user */' : 'psk := emptyKey'}`,
 			`\tif initiator {`,
-			`\t\tsession.hs = initializeInitiator(prologue, s, rs, psk)`,
+			`\t\tsession.hs = initializeInitiator(prologue, s, rs, psk${extraParamPass})`,
 			`\t} else {`,
-			`\t\tsession.hs = initializeResponder(prologue, s, rs, psk)`,
+			`\t\tsession.hs = initializeResponder(prologue, s, rs, psk${extraParamPass})`,
 			`\t}`,
 			`\tsession.i = initiator`,
 			`\tsession.mc = 0`,
@@ -400,54 +444,86 @@ const NOISE2GO = {
 			`\tvar err error`,
 			`\tvar plaintext []byte`,
 			`\tvar valid bool`,
-			`\tif len(message.ciphertext) > maxMessage {`,
+			`\tif len(message.ns)+len(message.ciphertext) > maxMessage {`,
 			`\t\treturn session, plaintext, false, errors.New("unsupported message length")`,
 			`\t}`
 		];
-		for (let i = 0; i < pattern.messages.length; i++) {
+		for (let i = 0; i <= finalKex; i++) {
+			let msgDirSend = (pattern.messages[i].dir === 'send');
+			let sendTurnCond = msgDirSend ? '!session.i' : 'session.i';
+			let recvTurnCond = msgDirSend ? 'session.i' : '!session.i';
+			let elsePrefix = (i > 0) ? '} else ' : '';
 			if (i < finalKex) {
 				sendMessage = sendMessage.concat([
-					`\tif session.mc == ${i} {`,
-					`\t\t_, messageBuffer, err = writeMessage${util.abc[i]}(&session.hs, message)`,
-					`\t}`
+					`\t${elsePrefix}if session.mc == ${i} {`,
+					`\t\tif ${sendTurnCond} {`,
+					`\t\t\treturn session, messageBuffer, errors.New("invalid handshake turn")`,
+					`\t\t}`,
+					`\t\t_, messageBuffer, err = writeMessage${util.abc[i]}(&session.hs, message)`
 				]);
 				recvMessage = recvMessage.concat([
-					`\tif session.mc == ${i} {`,
-					`\t\t_, plaintext, valid, err = readMessage${util.abc[i]}(&session.hs, message)`,
-					`\t}`
+					`\t${elsePrefix}if session.mc == ${i} {`,
+					`\t\tif ${recvTurnCond} {`,
+					`\t\t\treturn session, plaintext, false, errors.New("invalid handshake turn")`,
+					`\t\t}`,
+					`\t\t_, plaintext, valid, err = readMessage${util.abc[i]}(&session.hs, message)`
 				]);
-			} else if (i == finalKex) {
+			} else if (i === finalKex) {
 				sendMessage = sendMessage.concat([
-					`\tif session.mc == ${i} {`,
-					`\t\tsession.h, messageBuffer, session.cs1, ${isOneWayPattern? `_, err` : `session.cs2, err`} = writeMessage${util.abc[i]}(&session.hs, message)`,
+					`\t${elsePrefix}if session.mc == ${i} {`,
+					`\t\tif ${sendTurnCond} {`,
+					`\t\t\treturn session, messageBuffer, errors.New("invalid handshake turn")`,
+					`\t\t}`,
+					`\t\tvar h [32]byte`,
+					`\t\tvar cs1, cs2 cipherstate`,
+					`\t\th, messageBuffer, cs1, cs2, err = writeMessage${util.abc[i]}(&session.hs, message)`,
+					`\t\tif err != nil {`,
+					`\t\t\treturn session, messageBuffer, err`,
+					`\t\t}`,
+					`\t\tsession.h = h`,
+					`\t\tsession.cs1 = cs1`,
+					`\t\t${isOneWayPattern ? 'zeroizeKey(&cs2.k)' : 'session.cs2 = cs2'}`,
+					`\t\tzeroizeKey(&session.hs.ss.cs.k)`,
+					`\t\tzeroizeKey(&session.hs.ss.ck)`,
 					`\t\tzeroizeKey(&session.hs.s.private_key)`,
 					`\t\tzeroizeKey(&session.hs.e.private_key)`,
 					`\t\tzeroizeKey(&session.hs.psk)`,
 					`\t\tsession.hs = handshakestate{}`,
-					`\t}`
-				]);
-				recvMessage = recvMessage.concat([
-					`\tif session.mc == ${i} {`,
-					`\t\tsession.h, plaintext, valid, session.cs1, ${isOneWayPattern? `_, err` : `session.cs2, err`} = readMessage${util.abc[i]}(&session.hs, message)`,
-					`\t\tzeroizeKey(&session.hs.s.private_key)`,
-					`\t\tzeroizeKey(&session.hs.e.private_key)`,
-					`\t\tzeroizeKey(&session.hs.psk)`,
-					`\t\tsession.hs = handshakestate{}`,
-					`\t}`
-				]);
-				sendMessage = sendMessage.concat([
-					`\tif session.mc > ${finalKex} {`,
+					`\t} else {`,
 					`\t\tif session.i {`,
 					`\t\t\t_, messageBuffer, err = writeMessageRegular(&session.cs1, message)`,
 					`\t\t} else {`,
-					`\t\t\t_, messageBuffer, err = writeMessageRegular(&session.${isOneWayPattern? `cs1` : `cs2`}, message)`,
+					isOneWayPattern ?
+						`\t\t\treturn session, messageBuffer, errors.New("one-way pattern: responder cannot send messages")` :
+						`\t\t\t_, messageBuffer, err = writeMessageRegular(&session.cs2, message)`,
 					`\t\t}`,
 					`\t}`
 				]);
 				recvMessage = recvMessage.concat([
-					`\tif session.mc > ${finalKex} {`,
+					`\t${elsePrefix}if session.mc == ${i} {`,
+					`\t\tif ${recvTurnCond} {`,
+					`\t\t\treturn session, plaintext, false, errors.New("invalid handshake turn")`,
+					`\t\t}`,
+					`\t\tvar h [32]byte`,
+					`\t\tvar cs1, cs2 cipherstate`,
+					`\t\th, plaintext, valid, cs1, cs2, err = readMessage${util.abc[i]}(&session.hs, message)`,
+					`\t\tif err != nil || !valid {`,
+					`\t\t\treturn session, plaintext, valid, err`,
+					`\t\t}`,
+					`\t\tsession.h = h`,
+					`\t\tsession.cs1 = cs1`,
+					`\t\t${isOneWayPattern ? 'zeroizeKey(&cs2.k)' : 'session.cs2 = cs2'}`,
+					`\t\tzeroizeKey(&session.hs.ss.cs.k)`,
+					`\t\tzeroizeKey(&session.hs.ss.ck)`,
+					`\t\tzeroizeKey(&session.hs.s.private_key)`,
+					`\t\tzeroizeKey(&session.hs.e.private_key)`,
+					`\t\tzeroizeKey(&session.hs.psk)`,
+					`\t\tsession.hs = handshakestate{}`,
+					`\t} else {`,
 					`\t\tif session.i {`,
-					`\t\t\t_, plaintext, valid, err = readMessageRegular(&session.${isOneWayPattern? `cs1` : `cs2`}, message)`,
+					isOneWayPattern ?
+						`\t\t\treturn session, plaintext, false, errors.New("one-way pattern: initiator cannot receive messages")` :
+						`\t\t\t_, plaintext, valid, err = readMessageRegular(&session.cs2, message)`,
 					`\t\t} else {`,
 					`\t\t\t_, plaintext, valid, err = readMessageRegular(&session.cs1, message)`,
 					`\t\t}`,
@@ -456,12 +532,16 @@ const NOISE2GO = {
 			}
 		}
 		sendMessage = sendMessage.concat([
-			`\tsession.mc = session.mc + 1`,
+			`\tif err == nil {`,
+			`\t\tsession.mc = session.mc + 1`,
+			`\t}`,
 			`\treturn session, messageBuffer, err`,
 			`}`
 		]);
 		recvMessage = recvMessage.concat([
-			`\tsession.mc = session.mc + 1`,
+			`\tif err == nil && valid {`,
+			`\t\tsession.mc = session.mc + 1`,
+			`\t}`,
 			`\treturn session, plaintext, valid, err`,
 			`}`
 		]);
@@ -470,25 +550,30 @@ const NOISE2GO = {
 
 	const parse = (pattern) => {
 		let isOneWayPattern = (pattern.messages.length === 1);
+		let workingPattern = {
+			name: pattern.name,
+			preMessages: pattern.preMessages.slice(),
+			messages: pattern.messages.slice()
+		};
 		if (isOneWayPattern) {
-			pattern.messages.push({
+			workingPattern.messages.push({
 				type: 'Message',
 				dir: 'send',
 				tokens: []
 			});
 		}
 		let t = JSON.stringify(params);
-		let s = typeFuns(pattern).join('\n');
-		let i = initializeFuns(pattern).join('\n\n');
-		let w = writeMessageFuns(pattern).join('\n\n');
-		let r = readMessageFuns(pattern).join('\n\n');
-		let e = events(pattern).join('\n');
-		let g = globals(pattern).join('\n');
-		let a = initiatorFun(pattern).join('\n\t');
-		let b = responderFun(pattern).join('\n\t');
-		let k = repeatingKeysQueryFun(pattern).join('\n\t');
-		let p = processFuns(pattern, isOneWayPattern).join('\n');
-		let q = queries(pattern).join('\n');
+		let s = typeFuns(workingPattern).join('\n');
+		let i = initializeFuns(workingPattern).join('\n\n');
+		let w = writeMessageFuns(workingPattern).join('\n\n');
+		let r = readMessageFuns(workingPattern).join('\n\n');
+		let e = events(workingPattern).join('\n');
+		let g = globals(workingPattern).join('\n');
+		let a = initiatorFun(workingPattern).join('\n\t');
+		let b = responderFun(workingPattern).join('\n\t');
+		let k = repeatingKeysQueryFun(workingPattern).join('\n\t');
+		let p = processFuns(workingPattern, isOneWayPattern).join('\n');
+		let q = queries(workingPattern).join('\n');
 		let parsed = {
 			t,
 			s,

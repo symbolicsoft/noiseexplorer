@@ -6,10 +6,10 @@ const NOISEREADER = {
 (() => {
 
 	const util = {
-		abc: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+		abc: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'],
 		seq: [
 			'first', 'second', 'third', 'fourth',
-			'fifth', 'sixth', 'seventh', 'eighth'
+			'fifth', 'sixth', 'seventh', 'eighth', 'ninth'
 		]
 	};
 
@@ -76,6 +76,34 @@ const NOISEREADER = {
 		return r;
 	};
 
+	const messagesSendStaticDh = (pattern) => {
+		let r = -1;
+		for (let i = 0; i < pattern.messages.length; i++) {
+			if (
+				(pattern.messages[i].tokens.indexOf('se') >= 0) ||
+				(pattern.messages[i].tokens.indexOf('ss') >= 0)
+			) {
+				r = i;
+				break;
+			}
+		}
+		return r;
+	};
+
+	const messagesRecvStaticDh = (pattern) => {
+		let r = -1;
+		for (let i = 0; i < pattern.messages.length; i++) {
+			if (
+				(pattern.messages[i].tokens.indexOf('es') >= 0) ||
+				(pattern.messages[i].tokens.indexOf('ss') >= 0)
+			) {
+				r = i;
+				break;
+			}
+		}
+		return r;
+	};
+
 	const readRules = {
 		rawResult: /^RESULT.+(is false|is true|cannot be proved)\.$/
 	};
@@ -83,39 +111,39 @@ const NOISEREADER = {
 	const htmlTemplates = {
 		sendMessage: (offset, msg, tokens, authentication, confidentiality) => {
 			return [
-				`<line data-seclevel="${confidentiality}" x1="1" x2="248" y1="${offset}" y2="${offset}"></line>`,
-				`<polyline data-seclevel="${confidentiality}" points="237 ${offset-10} 248 ${offset} 237 ${offset+10}"></polyline>`,
+				`<line data-seclevel="${confidentiality}" x1="2" x2="249" y1="${offset}" y2="${offset}"></line>`,
+				`<polyline data-seclevel="${confidentiality}" points="238 ${offset-10} 249 ${offset} 238 ${offset+10}"></polyline>`,
 				`<circle data-seclevel="${authentication}" cx="17" cy="${offset}" r="15"></circle>`,
-				`<text class="msg" x="16" y="${offset+5}">${msg}</text>`,
-				`<text class="tokens" x="120" y="${offset-8}">${tokens}</text>`,
+				`<text class="msg" x="17" y="${offset+5}">${msg}</text>`,
+				`<text class="tokens" x="126" y="${offset-10}">${tokens}</text>`,
 			].join('\n\t\t\t\t\t');
 		},
 		recvMessage: (offset, msg, tokens, authentication, confidentiality) => {
 			return [
-				`<line data-seclevel="${confidentiality}" x1="2" x2="250" y1="${offset}" y2="${offset}"></line>`,
-				`<polyline data-seclevel="${confidentiality}" points="12 ${offset-10} 2 ${offset} 12 ${offset+10}"></polyline>`,
-				`<circle data-seclevel="${authentication}" cx="234" cy="${offset}" r="15"></circle>`,
-				`<text class="msg" x="233" y="${offset+5}">${msg}</text>`,
-				`<text class="tokens" x="120" y="${offset-8}">${tokens}</text>`,
+				`<line data-seclevel="${confidentiality}" x1="3" x2="250" y1="${offset}" y2="${offset}"></line>`,
+				`<polyline data-seclevel="${confidentiality}" points="14 ${offset-10} 3 ${offset} 14 ${offset+10}"></polyline>`,
+				`<circle data-seclevel="${authentication}" cx="235" cy="${offset}" r="15"></circle>`,
+				`<text class="msg" x="235" y="${offset+5}">${msg}</text>`,
+				`<text class="tokens" x="126" y="${offset-10}">${tokens}</text>`,
 			].join('\n\t\t\t\t\t');
 		},
 		sendPreMessage: (offset, tokens) => {
 			return [
-				`<line x1="1" x2="248" y1="${offset}" y2="${offset}"></line>`,
-				`<polyline points="237 ${offset-10} 248 ${offset} 237 ${offset+10}"></polyline>`,
-				`<text class="tokens" x="120" y="${offset-8}">${tokens}</text>`,
+				`<line x1="2" x2="249" y1="${offset}" y2="${offset}"></line>`,
+				`<polyline points="238 ${offset-10} 249 ${offset} 238 ${offset+10}"></polyline>`,
+				`<text class="tokens" x="126" y="${offset-10}">${tokens}</text>`,
 			].join('\n\t\t\t\t\t');
 		},
 		recvPreMessage: (offset, tokens) => {
 			return [
-				`<line x2="248" y1="${offset}" y2="${offset}"></line>`,
-				`<polyline  points="10 ${offset-10} 1 ${offset} 10 ${offset+10}"></polyline>`,
-				`<text class="tokens" x="120" y="${offset-8}">${tokens}</text>`,
+				`<line x1="3" x2="250" y1="${offset}" y2="${offset}"></line>`,
+				`<polyline points="14 ${offset-10} 3 ${offset} 14 ${offset+10}"></polyline>`,
+				`<text class="tokens" x="126" y="${offset-10}">${tokens}</text>`,
 			].join('\n\t\t\t\t\t');
 		},
 		ellipsis: (offset) => {
 			return [
-				`\n\t\t\t\t<text class="ellipsis" x="120" y="${offset}">...</text>`,
+				`\n\t\t\t\t<text class="ellipsis" x="126" y="${offset}">...</text>`,
 			].join('\n');
 		},
 		analysisPreMessage: (dir, tokens) => {
@@ -128,14 +156,16 @@ const NOISEREADER = {
 			};
 			return `<p>${phrases[tokens]}</p> \n\t\t\t`;
 		},
-		analysisMessage: (name, abc, dir, tokens, authentication, confidentiality, sanity) => {
+		analysisMessage: (name, abc, dir, tokens, authentication, confidentiality, sanity, hasReceiverAuth) => {
 			let who = (dir === 'send') ? 'initiator' : 'responder';
 			let whom = (dir === 'recv') ? 'initiator' : 'responder';
 			let authPhrases = {
 				0: `does not benefit from <em>sender authentication</em> and does not provide <em>message integrity</em>. It could have been sent by any party, including an active attacker`,
-				1: `benefits from <em>receiver authentication</em> but is <em>vulnerable to Key Compromise Impersonation</em>. If the ${whom}'s long-term private key has been compromised, this authentication can be forged. However, if the ${who} carries out a separate session with a separate, compromised ${whom}, this other session can be used to forge the authentication of this message with this session's ${whom}`,
+				1: hasReceiverAuth ?
+					`benefits from <em>sender and receiver authentication</em> but is <em>vulnerable to Key Compromise Impersonation</em>. If the ${whom}'s long-term private key has been compromised, this authentication can be forged` :
+					`benefits from <em>sender authentication</em> but is <em>vulnerable to Key Compromise Impersonation</em>. If the ${whom}'s long-term private key has been compromised, this authentication can be forged. However, if the ${who} carries out a separate session with a separate, compromised ${whom}, this other session can be used to forge the authentication of this message with this session's ${whom}`,
 				2: `benefits from <em>sender authentication</em> and is <em>resistant to Key Compromise Impersonation</em>. Assuming the corresponding private keys are secure, this authentication cannot be forged. However, if the ${who} carries out a separate session with a separate, compromised ${whom}, this other session can be used to forge the authentication of this message with this session's ${whom}`,
-				3: `benefits from <em>sender and receiver receiver authentication</em> but is <em>vulnerable to Key Compromise Impersonation</em>. If the ${whom}'s long-term private key has been compromised, this authentication can be forged`,
+				3: `benefits from <em>sender and receiver authentication</em> but is <em>vulnerable to Key Compromise Impersonation</em>. If the ${whom}'s long-term private key has been compromised, this authentication can be forged`,
 				4: `benefits from <em>sender and receiver authentication</em> and is <em>resistant to Key Compromise Impersonation</em>. Assuming the corresponding private keys are secure, this authentication cannot be forged`
 			};
 			let confPhrases = {
@@ -159,20 +189,20 @@ const NOISEREADER = {
 		detailed: {
 			sendMessage: (msg, tokens, authentication, confidentiality) => {
 				return [
-					`<line data-seclevel="${confidentiality}" x1="1" x2="500" y1="70" y2="70"></line>`,
-					`<polyline data-seclevel="${confidentiality}" points="480,50 500,70 480,90"></polyline>`,
+					`<line data-seclevel="${confidentiality}" x1="4" x2="498" y1="70" y2="70"></line>`,
+					`<polyline data-seclevel="${confidentiality}" points="478,50 498,70 478,90"></polyline>`,
 					`<circle data-seclevel="${authentication}" cx="29" cy="70" r="25"></circle>`,
-					`<text class="msg" x="29" y="77">${msg}</text>`,
-					`<text class="tokens" x="240" y="50">${tokens}</text>`
+					`<text class="msg" x="29" y="78">${msg}</text>`,
+					`<text class="tokens" x="252" y="48">${tokens}</text>`
 				].join('\n\t\t\t\t\t');
 			},
 			recvMessage: (msg, tokens, authentication, confidentiality) => {
 				return [
-					`<line data-seclevel="${confidentiality}" x1="5" x2="499" y1="70" y2="70"></line>`,
-					`<polyline data-seclevel="${confidentiality}" points="25,50 5,70 25,90"></polyline>`,
-					`<circle data-seclevel="${authentication}" cx="471" cy="70" r="25"></circle>`,
-					`<text class="msg" x="471" y="77">${msg}</text>`,
-					`<text class="tokens" x="240" y="50">${tokens}</text>`
+					`<line data-seclevel="${confidentiality}" x1="6" x2="500" y1="70" y2="70"></line>`,
+					`<polyline data-seclevel="${confidentiality}" points="26,50 6,70 26,90"></polyline>`,
+					`<circle data-seclevel="${authentication}" cx="475" cy="70" r="25"></circle>`,
+					`<text class="msg" x="475" y="78">${msg}</text>`,
+					`<text class="tokens" x="252" y="48">${tokens}</text>`
 				].join('\n\t\t\t\t\t');
 			},
 			intro: (name, abc, seq, dir) => {
@@ -209,8 +239,11 @@ const NOISEREADER = {
 					mixKeyAndHash: (dir) => {
 						return ` <span class="mono">mixKeyAndHash</span>, which mixes and hashes the PSK value into the state and then initializes a new state seeded by the result.`;
 					},
-					encryptAndHash: (dir, write) => {
-						return `<span class="mono">encryptAndHash</span> is called on the static public key. If any prior Diffie-Hellman shared secret was established between the sender and the recipient, this allows the ${who} to communicate their long-term identity with some degree of confidentiality.`
+					encryptAndHash: (dir, isWrite) => {
+						if (isWrite) {
+							return `<span class="mono">encryptAndHash</span> is called on the static public key. If any prior Diffie-Hellman shared secret was established between the sender and the recipient, this allows the ${who} to communicate their long-term identity with some degree of confidentiality.`;
+						}
+						return `<span class="mono">decryptAndHash</span> is called on the static public key. If any prior Diffie-Hellman shared secret was established between the sender and the recipient, this allows the ${whom} to decrypt and authenticate the ${who}'s long-term identity.`;
 					},
 				};
 				let verb = (token.length > 1) ?
@@ -254,7 +287,7 @@ const NOISEREADER = {
 						break;
 					case 's':
 						res = res.concat([
-							`<li>${stateFuns.encryptAndHash(dir, true)}</li>`
+							`<li>${stateFuns.encryptAndHash(dir, write)}</li>`
 						]);
 						break;
 					case 'ee':
@@ -290,33 +323,42 @@ const NOISEREADER = {
 				let who = (dir === 'send') ? 'initiator' : 'responder';
 				let whom = (dir === 'recv') ? 'initiator' : 'responder';
 				let verb = write ? 'sending' : 'receiving';
+				let actorDesc = write ?
+					`the ${who}'s process prepares` :
+					`the ${whom}'s process receives`;
 				let res = [
 					`<h3>${verb[0].toUpperCase()}${verb.substr(1)} Message <span class="mono">${abc.toUpperCase()}</span></h3>`,
-					`<p>In the applied pi calculus, the initiator's process prepares Message <span class="mono">${abc.toUpperCase()}</span> using the following function:</p>`,
-					`<p class="proverif">`
+					`<p>In the applied pi calculus, ${actorDesc} Message <span class="mono">${abc.toUpperCase()}</span> using the following function:</p>`,
+					`<p class="proverif">${letfun}</p>`
 				];
-				res = res.concat(letfun.split('\n'));
-				res.push(`</p>`);
 				if (tokens.length) {
 					res = res.concat([
-						`<h4>How each token is processed by the ${write? who : whom}:</h4>`
+						`<h4>How each token is processed by the ${write ? who : whom}:</h4>`
 					]);
 					tokens.forEach((token) => {
-						res = res.concat(htmlTemplates.detailed.tokenTxt(abc, dir, write, token))
+						res = res.concat(htmlTemplates.detailed.tokenTxt(abc, dir, write, token));
 					});
 				} else {
 					res = res.concat([
-						`Since Message <span class="mono">${abc.toUpperCase()}</span> contains no tokens, it is considered purely an "AppData" type message meant to transfer encrypted payloads.`
+						`<p>Since Message <span class="mono">${abc.toUpperCase()}</span> contains no tokens, it is considered purely an "AppData" type message meant to transfer encrypted payloads.</p>`
 					]);
-				};
-				if (tokens.indexOf('s') < 0) {
-					res.push(`<p>If a static public key was communicated as part of this message, it would have been encrypted as <span class="mono">ciphertext1</span>. However, since the initiator does not communicate a static public key here, that value is left empty.</p>`);
 				}
-				res.push(`<p>Message <span class="code">${abc.toUpperCase()}</span>'s payload, which is modeled as the output of the function <span class="mono">msg_a(initiatorIdentity, responderIdentity, sessionId)</span>, is encrypted as <span class="mono">ciphertext2</span>. This invokes the following operations:</p><ul>`)
-				if (write) {
-					res.push(`<li><span class="mono">encryptAndHash</span>, which performs an authenticated encryption with added data (AEAD) on the payload, with the session hash as the added data (<span class="mono">encryptWithAd</span>) and <span class="mono">mixHash</span>, which hashes the encrypted payload into the next session hash.</li>`)
+				if (tokens.indexOf('s') < 0) {
+					res.push(`<p>If a static public key was communicated as part of this message, it would have been encrypted as <span class="mono">ns</span>. However, since the ${who} does not communicate a static public key here, that value is left empty.</p>`);
+				}
+				res.push(`<p>Message <span class="mono">${abc.toUpperCase()}</span>'s payload, which is modeled as the output of the function <span class="mono">msg_${abc}(${who}Identity, ${whom}Identity, sessionId)</span>, ${write ? 'is encrypted as' : 'is decrypted from'} <span class="mono">ciphertext</span>. This invokes the following operations:</p><ul>`);
+				if (tokens.length) {
+					if (write) {
+						res.push(`<li><span class="mono">encryptAndHash</span>, which performs an authenticated encryption with added data (AEAD) on the payload, with the session hash as the added data (<span class="mono">encryptWithAd</span>) and <span class="mono">mixHash</span>, which hashes the encrypted payload into the next session hash.</li>`);
+					} else {
+						res.push(`<li><span class="mono">decryptAndHash</span>, which performs an authenticated decryption with added data (AEAD) on the payload, with the session hash as the added data (<span class="mono">decryptWithAd</span>) and <span class="mono">mixHash</span>, which hashes the encrypted payload into the next session hash.</li>`);
+					}
 				} else {
-					res.push(`<li><span class="mono">decryptAndHash</span>, which performs an authenticated decryption with added data (AEAD) on the payload, with the session hash as the added data (<span class="mono">decryptWithAd</span>) and <span class="mono">mixHash</span>, which hashes the encrypted payload into the next session hash.</li>`);
+					if (write) {
+						res.push(`<li><span class="mono">encryptWithAd</span>, which performs an authenticated encryption with added data (AEAD) on the transport payload using empty associated data.</li>`);
+					} else {
+						res.push(`<li><span class="mono">decryptWithAd</span>, which performs an authenticated decryption with added data (AEAD) on the transport payload using empty associated data.</li>`);
+					}
 				}
 				res.push('</ul>');
 				return res.join('\n');
@@ -355,7 +397,7 @@ const NOISEREADER = {
 	};
 
 	const getRawResults = (pvOutput) => {
-		let lines = pvOutput.split('\n');
+		let lines = pvOutput.split(/\r?\n/);
 		let rawResults = [];
 		lines.forEach((line) => {
 			if (readRules.rawResult.test(line)) {
@@ -500,7 +542,8 @@ const NOISEREADER = {
 				analysisTxt.push(htmlTemplates.analysisMessage(
 					pattern.name,
 					abc, message.dir, message.tokens,
-					authentication, confidentiality, sanity
+					authentication, confidentiality, sanity,
+					readResultsActive[abc].authentication.three
 				));
 			}
 			arrowSvg.push(htmlTemplates[`${message.dir}Message`](
@@ -514,10 +557,12 @@ const NOISEREADER = {
 			totalHeight = totalHeight + (((authentication === 1) || (authentication === 2)) ? 50 : 0);
 			totalHeight = totalHeight + ((confidentiality > 2) ? 40 : 0);
 		});
+		let svgHeight = Math.max(offset - 125, 80);
 		return {
 			arrowSvg: arrowSvg.join('\n'),
 			analysisTxt: analysisTxt.join('\n'),
-			totalHeight: totalHeight
+			totalHeight: totalHeight,
+			svgHeight: svgHeight
 		};
 	};
 
@@ -532,15 +577,22 @@ const NOISEREADER = {
 		let who = (dir === 'send') ? 'alice' : 'bob';
 		let whom = (dir === 'send') ? 'bob' : 'alice';
 		let tokens = pattern.messages[message].tokens;
-		let sends = preMessagesSendStatic(pattern) ? 0 : messagesSendStatic(pattern);
-		let recvs = preMessagesRecvStatic(pattern) ? 0 : messagesRecvStatic(pattern);
+		let sendsDh = messagesSendStaticDh(pattern);
+		let recvsDh = messagesRecvStaticDh(pattern);
+		let hasAliceS = (sendsDh >= 0) && (sendsDh <= message);
+		let hasBobS = (recvsDh >= 0) && (recvsDh <= message);
 		let hasPsk = (messagesPsk(pattern) >= 0) && (messagesPsk(pattern) <= message);
 		let arrowSvg = [];
 		let analysisTxt = [];
-		let writeMessageRegExp = new RegExp(`letfun writeMessage_${abc}[^.]+\.`, '');
-		let readMessageRegExp = new RegExp(`letfun readMessage_${abc}[^.]+\.`, '');
-		let writeMessage = activeModel.match(writeMessageRegExp)[0];
-		let readMessage = activeModel.match(readMessageRegExp)[0];
+		let writeMessageRegExp = new RegExp(`letfun writeMessage_${abc}[^.]+\\.`, '');
+		let readMessageRegExp = new RegExp(`letfun readMessage_${abc}[^.]+\\.`, '');
+		let writeMatch = activeModel.match(writeMessageRegExp);
+		let readMatch = activeModel.match(readMessageRegExp);
+		if (!writeMatch || !readMatch) {
+			throw new Error(`Could not extract writeMessage_${abc} or readMessage_${abc} from active model.`);
+		}
+		let writeMessage = writeMatch[0];
+		let readMessage = readMatch[0];
 		let authentication = getAuthentication(readResultsActive[abc]);
 		let confidentiality = getConfidentiality(readResultsActive[abc], readResultsPassive[abc]);
 		if (pattern.messages[message].dir === 'send') {
@@ -555,18 +607,18 @@ const NOISEREADER = {
 		let longTermKeys = (() => {
 			let r = ['', ''];
 			if (who === 'alice') {
-				if (sends >= 0) {
+				if (hasAliceS) {
 					r[0] = `${r[0]}static key`;
 				}
-				if (recvs >= 0) {
+				if (hasBobS) {
 					r[1] = `${r[1]}static key`;
 				}
 			}
 			if (who === 'bob') {
-				if (sends >= 0) {
+				if (hasAliceS) {
 					r[1] = `${r[1]}static key`;
 				}
-				if (recvs >= 0) {
+				if (hasBobS) {
 					r[0] = `${r[0]}static key`;
 				}
 			}
@@ -584,9 +636,9 @@ const NOISEREADER = {
 		let queryExplanations = {
 			authentication: ['',
 				`In this query, we test for <em>sender authentication</em> and <em>message integrity</em>. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>someone</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[0]} compromised before the session began, or ${whom[0].toUpperCase()}${whom.substr(1)} had their ${longTermKeys[1]} compromised before the session began.`,
-				`In this query, we test for <em>sender authentication</em> and is <em>Key Compromise Impersonation</em> resistance. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>someone</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[1]} compromised before the session began.`,
+				`In this query, we test for <em>sender authentication</em> and <em>Key Compromise Impersonation</em> resistance. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>someone</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[0]} compromised before the session began.`,
 				`In this query, we test for <em>sender and receiver authentication</em> and <em>message integrity</em>. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>${whom[0].toUpperCase()}${whom.substr(1)} specifically</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[0]} compromised before the session began, or ${whom[0].toUpperCase()}${whom.substr(1)} had their ${longTermKeys[1]} compromised before the session began.`,
-				`In this query, we test for <em>sender and receiver authentication</em> and is <em>Key Compromise Impersonation</em> resistance. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>${whom[0].toUpperCase()}${whom.substr(1)} specifically</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[0]} compromised before the session began.`,
+				`In this query, we test for <em>sender and receiver authentication</em> and <em>Key Compromise Impersonation</em> resistance. If ${whom[0].toUpperCase()}${whom.substr(1)} receives a valid message from ${who[0].toUpperCase()}${who.substr(1)}, then ${who[0].toUpperCase()}${who.substr(1)} must have sent that message to <em>${whom[0].toUpperCase()}${whom.substr(1)} specifically</em>, or ${who[0].toUpperCase()}${who.substr(1)} had their ${longTermKeys[0]} compromised before the session began.`,
 			],
 			confidentiality: ['',
 				`In this query, we test for <em>message secrecy</em> by checking if a passive attacker is able to retrieve the payload plaintext only by compromising ${whom[0].toUpperCase()}${whom.substr(1)}'s ${longTermKeys[1]} either before or after the protocol session.`,
@@ -607,12 +659,12 @@ const NOISEREADER = {
 		);
 		analysisTxt = analysisTxt.concat([
 			`<h3>Queries and Results</h3>`,
-			`Message <span class="mono">${abc.toUpperCase()}</span> is tested against four authentication queries and five confidentiality queries.`
+			`<p>Message <span class="mono">${abc.toUpperCase()}</span> is tested against four authentication queries and five confidentiality queries.</p>`
 		]);
 		for (let i = 1; i < 5; i++) {
 			analysisTxt = analysisTxt.concat([
 				`<h4>Authentication Grade ${i}: ${(well(rawResultsActive[(message * 9) + i]))? '<span class="passed">Passed</span>' : '<span class="failed">Failed</span>'}</h4>`,
-				`<p class="proverif"><br />${rawResultsActive[(message * 9) + i]}</p>`,
+				`<p class="proverif">${rawResultsActive[(message * 9) + i]}</p>`,
 				`<p>${queryExplanations.authentication[i]}</p>`
 			]);
 		}
@@ -621,7 +673,7 @@ const NOISEREADER = {
 			let x = (i === 2) ? 1 : (i === 3) ? 2 : (i === 4) ? 2 : (i === 5) ? 3 : i
 			analysisTxt = analysisTxt.concat([
 				`<h4>Confidentiality Grade ${i}: ${(well(rawResults[((message * 9) + 5) + x]))? '<span class="passed">Passed</span>' : '<span class="failed">Failed</span>'}</h4>`,
-				`<p class="proverif"><br />${rawResults[((message * 9) + 5) + x]}</p>`,
+				`<p class="proverif">${rawResults[((message * 9) + 5) + x]}</p>`,
 				`<p>${queryExplanations.confidentiality[i]}</p>`
 			]);
 		}

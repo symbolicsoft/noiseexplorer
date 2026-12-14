@@ -1,5 +1,10 @@
 #!/bin/bash
-
-for pattern in ./*; do
-    cp $pattern/tests/handshake.rs ./tests/$pattern.rs  2>/dev/null || :
+set -e
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
+for pattern in ./*/; do
+	if [ -f "$pattern/tests/handshake.rs" ]; then
+		name="$(basename "$pattern")"
+		cp "$pattern/tests/handshake.rs" "./tests/$name.rs"
+	fi
 done

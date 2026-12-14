@@ -3,11 +3,12 @@
 
 <head>
 	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Noise Explorer: $NOISERENDER_T$</title>
 	<meta name="keywords" content="noise protocol, protocol verification, formal verification, noise protocol framework, symbolic verification" />
 	<meta name="description" content="Noise Explorer is an online engine for reasoning about Noise Protocol Framework Handshake Patterns. Noise Explorer allows you to design and validate Noise Handshake Patterns, to generate cryptographic models for formal verification and to explore a compendium of formal verification results for the most popular and relevant Noise Handshake Patterns in use today." />
 	<link rel="image_src" href="https://noiseexplorer.com/res/img/logo.svg" />
-	<link rel="icon" type="image/png" href="../../res/img/logo.svg" />
+	<link rel="icon" type="image/svg+xml" href="../../res/img/logo.svg" />
 	<link href="../../res/css/style.css" rel="stylesheet" />
 	<link href="../../res/css/fonts.css" rel="stylesheet" />
 	<script src="../../res/js/parser/noiseParser.js"></script>
@@ -43,20 +44,20 @@
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
-	<div class="results" style="height: $NOISERENDER_H$px;">
+	<div class="results">
 		<div class="arrowsFrame">
 			<h1 id="patternName">$NOISERENDER_T$</h1>
-			<div class="arrows" style="height: $NOISERENDER_H$px;">
-				<svg id="patternArrows" style="height: $NOISERENDER_H$px;">
+			<div class="arrows">
+				<svg id="patternArrows" viewBox="0 0 252 $NOISERENDER_H$">
 					$NOISERENDER_R$
 				</svg>
 			</div>
 		</div>
-		<div class="resultsExplanation" style="height: $NOISERENDER_H$px;">
+		<div class="resultsExplanation">
 			<h2>Handshake Pattern Analysis</h2>
 			$NOISERENDER_A$
 			<h3>Generate Cryptographic Models for Formal Verification</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="pvActiveLink">
 					Get Model
 					<span class="modelType">active attacker</span>
@@ -67,7 +68,7 @@
 				</a>
 			</p>
 			<h3>Generate Secure Protocol Implementation Code</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="goLink">
 					Get Implementation
 					<span class="modelType">written in go</span>
@@ -78,7 +79,7 @@
 				</a>
 			</p>
 			<h3>Generate Rust Implementation Code for WebAssembly Builds</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="wasmLink">
 					Get Implementation
 					<span class="modelType">written for wasm</span>
@@ -88,8 +89,8 @@
 	</div>
 	<div class="footer">
 		<span class="about">about</span>
-		<span>Noise Explorer</span>
-		<span style="float:right"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerTitle">Noise Explorer</span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
 	</div>
 </body>
 

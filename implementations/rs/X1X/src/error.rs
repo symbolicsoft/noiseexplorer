@@ -1,4 +1,4 @@
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum NoiseError {
     DecryptionError,
     UnsupportedMessageLengthError,
@@ -13,14 +13,14 @@ pub enum NoiseError {
     MissingneError,
     MissingHsMacError,
     MissingrsError,
-    MissingreError
+    MissingreError,
 }
 
 impl std::fmt::Display for NoiseError {
     #[inline]
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match *self {
-            NoiseError::DecryptionError => write!(f, "Unsuccesful decryption."),
+            NoiseError::DecryptionError => write!(f, "Unsuccessful decryption."),
             NoiseError::UnsupportedMessageLengthError => write!(f, "Unsupported Message Length."),
             NoiseError::ExhaustedNonceError => write!(f, "Reached maximum number of messages that can be sent for this session."),
             NoiseError::DerivePublicKeyFromEmptyKeyError => write!(f, "Unable to derive PublicKey."),
@@ -37,3 +37,5 @@ impl std::fmt::Display for NoiseError {
         }
     }
 }
+
+impl std::error::Error for NoiseError {}

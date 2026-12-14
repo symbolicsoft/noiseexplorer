@@ -35,6 +35,7 @@ const errMsg = {
 	unusedKeySent: 'Noise Handshake Patterns should not contain key shares that are not subsequently used in any Diffie-Hellman operation.',
 	// Below are validity rules shared by the Noise Protocol Framework.
 	dupTokens: 'Noise Handshake Patterns must not contain duplicate tokens in the same message flight.',
+	dupPreMessageDir: 'Noise Handshake Patterns must not contain multiple pre-messages in the same direction.',
 	keySentMoreThanOnce: 'Principals must not send their static public key or ephemeral public key more than once per handshake.',
 	dhSentMoreThanOnce: 'Principals must not perform the same Diffie-Hellman key agreement more than once per handshake.',
 	wrongPskModifier: 'PSK modifiers must correctly indicate the position of PSK tokens.',
@@ -50,6 +51,12 @@ const errMsg = {
 
 const check = {
 	preMessages: (pattern) => {
+		if (
+			(pattern.preMessages.length === 2) &&
+			(pattern.preMessages[0].dir === pattern.preMessages[1].dir)
+		) {
+			error(errMsg.dupPreMessageDir);
+		}
 		pattern.preMessages.forEach((preMessage) => {
 			if (preMessage.tokens.indexOf('s') >= 0) {
 				(preMessage.dir === 'send')? g.s++ : g.rs++;
@@ -63,6 +70,28 @@ const check = {
 		if (pattern.messages.length > 8) {
 			error(errMsg.tooManyMessages);
 		}
+		let hasPsk = pattern.messages.some((m) => m.tokens.indexOf('psk') >= 0);
+		let hasKey = false;
+		const checkEncryptRules = (dir) => {
+			if (!hasKey) {
+				return;
+			}
+			if (dir === 'send') {
+				if (g.se && !g.ee) {
+					error(errMsg.seEeRule);
+				}
+				if (g.ss && !g.es) {
+					error(errMsg.ssEsRule);
+				}
+			} else {
+				if (g.es && !g.ee) {
+					error(errMsg.esEeRule);
+				}
+				if (g.ss && !g.se) {
+					error(errMsg.ssSeRule);
+				}
+			}
+		};
 		pattern.messages.forEach((message, i) => {
 			if (
 				((i % 2)  && (message.dir === 'send')) ||
@@ -96,7 +125,6 @@ const check = {
 				))) {
 					error(errMsg.tokenOrderIncorrect);
 				}
-				(message.dir === 'send')? g.s++ : g.rs++;
 			}
 			if (message.tokens.indexOf('e') >= 0) {
 				if (((message.dir === 'send') && (
@@ -118,48 +146,33 @@ const check = {
 				))) {
 					error(errMsg.tokenOrderIncorrect);
 				}
-				(message.dir === 'send')? g.e++ : g.re++;
 			}
-			if (message.tokens.indexOf('ss') >= 0) {
-				g.ss++;
-				if (
-					(message.dir === 'send') &&
-					(g.es === 0) &&
-					(message.tokens.indexOf('es') < 0)
-				) {
-					error(errMsg.ssEsRule);
+			message.tokens.forEach((token) => {
+				if (token === 's') {
+					checkEncryptRules(message.dir);
+					(message.dir === 'send')? g.s++ : g.rs++;
+				} else if (token === 'e') {
+					(message.dir === 'send')? g.e++ : g.re++;
+					if (hasPsk) {
+						hasKey = true;
+					}
+				} else if (token === 'ss') {
+					g.ss++;
+					hasKey = true;
+				} else if (token === 'se') {
+					g.se++;
+					hasKey = true;
+				} else if (token === 'es') {
+					g.es++;
+					hasKey = true;
+				} else if (token === 'ee') {
+					g.ee++;
+					hasKey = true;
+				} else if (token === 'psk') {
+					hasKey = true;
 				}
-				if (
-					(message.dir === 'recv') &&
-					(g.se === 0) &&
-					(message.tokens.indexOf('se') < 0)
-				) {
-					error(errMsg.ssSeRule);
-				}
-			}
-			if (message.tokens.indexOf('se') >= 0) {
-				g.se++;
-				if (
-					(message.dir === 'send') &&
-					(g.ee === 0) &&
-					(message.tokens.indexOf('ee') < 0)
-				) {
-					error(errMsg.seEeRule);
-				}
-			}
-			if (message.tokens.indexOf('es') >= 0) {
-				g.es++;
-				if (
-					(message.dir === 'recv') &&
-					(g.ee === 0) &&
-					(message.tokens.indexOf('ee') < 0)
-				) {
-					error(errMsg.esEeRule);
-				}
-			}
-			if (message.tokens.indexOf('ee') >= 0) {
-				g.ee++;
-			}
+			});
+			checkEncryptRules(message.dir);
 			if (
 				(g.ss && (!g.s || !g.rs)) ||
 				(g.se && (!g.s || !g.re)) ||
@@ -191,27 +204,31 @@ const check = {
 		}
 	},
 	psk: (pattern) => {
-		let pskMods = pattern.name.match(/psk\d/g);
+		let pskMods = pattern.name.match(/psk\d+/g);
+		let pskMessageIndices = [];
+		pattern.messages.forEach((message, i) => {
+			if (message.tokens.indexOf('psk') >= 0) {
+				pskMessageIndices.push(i);
+			}
+		});
 		if (!pskMods) {
-			pattern.messages.forEach((message) => {
-				if (message.tokens.indexOf('psk') >= 0) {
-					error(errMsg.wrongPskModifier);
-				}
-			});
+			if (pskMessageIndices.length > 0) {
+				error(errMsg.wrongPskModifier);
+			}
 			return false;
 		}
-		if (pskMods.length > 1) {
+		if (pskMods.length > 1 || pskMessageIndices.length > 1) {
 			error(errMsg.moreThanOnePsk);
 		}
-		if (!/psk\d$/.test(pattern.name)) {
+		if (!/psk\d+$/.test(pattern.name)) {
 			error(errMsg.pskNotAtEndOfName);
 		}
-		pskMods.forEach((pskMod) => {
-			pskMod = parseInt(pskMod.charAt(3), 10);
+		pskMods.forEach((pskModStr) => {
+			let pskMod = parseInt(pskModStr.slice(3), 10);
 			if (pskMod > pattern.messages.length) {
 				error(errMsg.wrongPskModifier);
 			} else if (pskMod === 0) {
-				let tokens = pattern.messages[pskMod].tokens;
+				let tokens = pattern.messages[0].tokens;
 				if (tokens.indexOf('psk') < 0) {
 					error(errMsg.wrongPskModifier);
 				} else if (tokens.indexOf('psk') > 0) {
@@ -222,7 +239,7 @@ const check = {
 				if (tokens.indexOf('psk') < 0) {
 					error(errMsg.wrongPskModifier);
 				} else if (tokens.indexOf('psk') !== (tokens.length - 1)) {
-					(pskMod === 1)? error(errMsg.wrongPskModifier) : error(errMsg.wrongPskLocation);
+					(pskMod === 1 && tokens.indexOf('psk') === 0)? error(errMsg.wrongPskModifier) : error(errMsg.wrongPskLocation);
 				}
 			}
 		});
@@ -252,7 +269,7 @@ const check = {
 }
 
 Pattern =
-	Name:Identifier ':' _
+	_ Name:Identifier ':' _
     PreMessages:PreMessages? _
     Messages:Messages {
 		let pattern = {
@@ -301,13 +318,14 @@ Token =
 	}
 
 PreMessageToken =
-	('e, s' / 'e' / 's') {
+	('e' [ \t]* ',' [ \t]* 's' { return 'e, s'; }) /
+	('e' / 's') {
 		return text();
 	}
     
 Tokens =
-	(Token (', ' / ','))* Token {
-		let normalized = text().replace(/\,\s/g, ',');
+	(Token ([ \t]* ',' [ \t]*))* Token {
+		let normalized = text().replace(/[ \t]+/g, '');
 		return normalized.split(',');
 	}
     

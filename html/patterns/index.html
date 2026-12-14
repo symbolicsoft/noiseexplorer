@@ -3,11 +3,12 @@
 
 <head>
 	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Noise Explorer: Explore Patterns</title>
 	<meta name="keywords" content="noise protocol, protocol verification, formal verification, noise protocol framework, symbolic verification" />
 	<meta name="description" content="Noise Explorer is an online engine for reasoning about Noise Protocol Framework Handshake Patterns. Noise Explorer allows you to design and validate Noise Handshake Patterns, to generate cryptographic models for formal verification and to explore a compendium of formal verification results for the most popular and relevant Noise Handshake Patterns in use today." />
 	<link rel="image_src" href="https://noiseexplorer.com/res/img/logo.svg" />
-	<link rel="icon" type="image/png" href="../res/img/logo.svg" />
+	<link rel="icon" type="image/svg+xml" href="../res/img/logo.svg" />
 	<link href="../res/css/style.css" rel="stylesheet" />
 	<link href="../res/css/fonts.css" rel="stylesheet" />
 	<script>
@@ -21,7 +22,7 @@
 					let visible = entries.length;
 					for (let i = 0; i < entries.length; i++) {
 						let name = entries[i].innerText.split(':')[0].toLowerCase();
-						if (name.match(value)) {
+						if (name.includes(value)) {
 							entries[i].classList.remove('hidden');
 						} else {
 							entries[i].classList.add('hidden');
@@ -61,9 +62,10 @@
 	<div class="results singleColumn">
 		<div class="resultsExplanation">
 			<h2>Explore Noise Pattern Analysis Results</h2>
-			<p>Click on a Noise pattern in order to view its full analysis results using the <a href="http://prosecco.gforge.inria.fr/personal/bblanche/proverif/" target="_blank">ProVerif</a> symbolic protocol verifier. Analyses are carried out under both an active and passive attacker with a malicious principal. Security queries include tests for authentication (key compromise impersonation resistance, etc.) and confidentiality (strong forward secrecy, weak forward secrecy, etc.)</p>
+			<p>Click on a Noise pattern in order to view its full analysis results using the <a href="https://bblanche.gitlabpages.inria.fr/proverif/" target="_blank">ProVerif</a> symbolic protocol verifier. Analyses are carried out under both an active and passive attacker with a malicious principal. Security queries include tests for authentication (key compromise impersonation resistance, etc.) and confidentiality (strong forward secrecy, weak forward secrecy, etc.)</p>
 			<input type="text" id="patternSearch" placeholder="Search patterns by name..." />
 			<p id="patternSearchNotFound">Noise Handshake Pattern not found.</p>
+			<div class="patternGrid">
 			<a href="/patterns/IK" class="patternEntry">
 				IK:
 				&lt;- s
@@ -464,12 +466,13 @@
 				-&gt; e, s
 				&lt;- e, ee, se, s, es, psk
 			</a>
+			</div>
 		</div>
 	</div>
 	<div class="footer">
 		<span class="about">about</span>
-		<span>Noise Explorer</span>
-		<span style="float:right"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerTitle">Noise Explorer</span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
 	</div>
 </body>
 

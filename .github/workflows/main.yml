@@ -3,6 +3,31 @@ name: CI
 on: [push, pull_request]
 
 jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Install dependencies and build parser
+      run: |
+        cd src
+        npm install
+        make parser
+
+    - name: Verify CLI and parser
+      run: |
+        cd src
+        node noiseExplorer.js --help
+        for pattern in ../patterns/*.noise; do
+          node noiseExplorer.js --generate=json --pattern="$pattern" >/dev/null
+        done
+
   rust:
     runs-on: ubuntu-latest
     strategy:
@@ -41,43 +66,47 @@ jobs:
 
     - name: Setup Go
       uses: actions/setup-go@v5
+      with:
+        go-version: 'stable'
 
     - name: Run Go tests
       run: |
+        set -e
         cd implementations/go/tests
-        for pattern in *; do
-          cd $pattern
-          go mod init $pattern
-          go mod tidy
-          go install
-          go run $pattern.noise.go
-          cd ../
+        for pattern in */; do
+          name="$(basename "$pattern")"
+          (
+            cd "$pattern"
+            go mod init "$name"
+            go mod tidy
+            go vet ./...
+            go run "$name.noise.go"
+          )
         done
 
-#  rust-wasm:
-#    runs-on: ubuntu-latest
-#    strategy:
-#      matrix:
-#        rust-version: [stable, beta, nightly]
-#    steps:
-#    - name: Checkout code
-#      uses: actions/checkout@v2
-#
-#    - name: Setup Rust
-#      uses: actions-rs/toolchain@v1
-#      with:
-#        profile: minimal
-#        toolchain: ${{ matrix.rust-version }}
-#        override: true
-#
-#    - name: Install wasm-pack
-#      run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
-#
-#    - name: Test with wasm-pack
-#      run: |
-#        cd implementations/wasm
-#        for pattern in ./*; do
-#          cd $pattern
-#          wasm-pack test --firefox --headless
-#          cd ..
-#        done
+  rust-wasm:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Rust
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: stable
+        targets: wasm32-unknown-unknown
+
+    - name: Check and test Wasm crates
+      env:
+        CARGO_TARGET_DIR: ${{ github.workspace }}/implementations/wasm/target
+      run: |
+        set -e
+        cd implementations/wasm
+        for pattern in ./*/; do
+          [ -f "$pattern/Cargo.toml" ] || continue
+          (
+            cd "$pattern"
+            cargo check --target wasm32-unknown-unknown
+            cargo test --lib
+          )
+        done

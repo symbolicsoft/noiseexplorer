@@ -4,10 +4,6 @@ const NOISE2PV = {
 
 (() => {
 
-	const params = {
-		attacker: 'active'
-	};
-
 	const util = {
 		emptyKey: 'bit2key(empty)',
 		emptyKeyPair: 'keypairpack(bit2key(empty), bit2key(empty))',
@@ -92,6 +88,30 @@ const NOISE2PV = {
 		return r;
 	};
 
+	const messagesSendStaticDh = (pattern) => {
+		for (let i = 0; i < pattern.messages.length; i++) {
+			if (
+				(pattern.messages[i].tokens.indexOf('se') >= 0) ||
+				(pattern.messages[i].tokens.indexOf('ss') >= 0)
+			) {
+				return i;
+			}
+		}
+		return -1;
+	};
+
+	const messagesRecvStaticDh = (pattern) => {
+		for (let i = 0; i < pattern.messages.length; i++) {
+			if (
+				(pattern.messages[i].tokens.indexOf('es') >= 0) ||
+				(pattern.messages[i].tokens.indexOf('ss') >= 0)
+			) {
+				return i;
+			}
+		}
+		return -1;
+	};
+
 	const messagesPsk = (pattern) => {
 		let r = -1;
 		for (let i = 0; i < pattern.messages.length; i++) {
@@ -143,18 +163,13 @@ const NOISE2PV = {
 	};
 
 	const initializeFun = (pattern, initiator, suffix) => {
-		let preMessageTokenParsers = {
-			send: {
-				e: `let ss = mixHash(ss, key2bit(getpublickey(e))) in`,
-				s: `let ss = mixHash(ss, key2bit(getpublickey(s))) in`,
-				'e, s': `let ss = mixHash(mixHash(ss, getpublickey(e)), getpublickey(s)) in`
-			},
-			recv: {
-				e: `let ss = mixHash(ss, key2bit(re)) in`,
-				s: `let ss = mixHash(ss, key2bit(rs)) in`,
-				'e, s': `let ss = mixHash(mixHash(ss, key2bit(re)), key2bit(rs)) in`
-			}
+		let hasPsk = messagesPsk(pattern) >= 0;
+		let ssIdx = 0;
+		let nextSs = () => {
+			ssIdx += 1;
+			return `ss${ssIdx}`;
 		};
+		let curSs = 'ss';
 		let initFun = [
 			`letfun initialize_${suffix}(prologue:bitstring, s:keypair, e:keypair, rs:key, re:key, psk:key) =`,
 			`let ss = mixHash(initializeSymmetric(somename), prologue) in`
@@ -164,9 +179,25 @@ const NOISE2PV = {
 			if (!initiator) {
 				dir = (dir === 'send') ? 'recv' : 'send';
 			}
-			initFun.push(preMessageTokenParsers[dir][preMessage.tokens]);
+			let tokens = preMessage.tokens.split(',').map((t) => t.trim());
+			tokens.forEach((token) => {
+				let keyExpr;
+				if (dir === 'send') {
+					keyExpr = (token === 'e') ? 'getpublickey(e)' : 'getpublickey(s)';
+				} else {
+					keyExpr = (token === 'e') ? 're' : 'rs';
+				}
+				let nss = nextSs();
+				initFun.push(`let ${nss} = mixHash(${curSs}, key2bit(${keyExpr})) in`);
+				curSs = nss;
+				if ((token === 'e') && hasPsk) {
+					let nssPsk = nextSs();
+					initFun.push(`let ${nssPsk} = mixKey(${curSs}, ${keyExpr}) in`);
+					curSs = nssPsk;
+				}
+			});
 		});
-		initFun.push(`handshakestatepack(ss, s, e, rs, re, psk, ${initiator}).`);
+		initFun.push(`handshakestatepack(${curSs}, s, e, rs, re, psk, ${initiator}).`);
 		return initFun.join('\n\t');
 	};
 
@@ -178,59 +209,90 @@ const NOISE2PV = {
 	};
 
 	const writeMessageFun = (message, hasPsk, initiator, isFinal, suffix) => {
-		let ePskFill = hasPsk ?
-			`let ss = mixKey(ss, getpublickey(e)) in` : `(* No PSK, so skipping mixKey *)`;
-		let esInitiatorFill = initiator ?
-			`let ss = mixKey(ss, dh(e, rs)) in` : `let ss = mixKey(ss, dh(s, re)) in`;
-		let seInitiatorFill = initiator ?
-			`let ss = mixKey(ss, dh(s, re)) in` : `let ss = mixKey(ss, dh(e, rs)) in`;
-		let finalFill = isFinal ? [
-			`let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss) in`,
-			`(hs, message_buffer, cs1, cs2).`
-		] : [
-			`(hs, message_buffer).`
-		];
-		let messageTokenParsers = {
-			e: [
-				`let e = generate_keypair(key_e(me, them, sid)) in`,
-				`let ne = key2bit(getpublickey(e)) in`,
-				`let ss = mixHash(ss, ne) in`,
-				ePskFill
-			].join(`\n\t`),
-			s: [
-				`let s = generate_keypair(key_s(me)) in`,
-				`let (ss:symmetricstate, ns:bitstring) = encryptAndHash(ss, key2bit(getpublickey(s))) in`
-			].join(`\n\t`),
-			ee: [
-				`let ss = mixKey(ss, dh(e, re)) in`
-			].join(`\n\t`),
-			es: [
-				esInitiatorFill
-			].join(`\n\t`),
-			se: [
-				seInitiatorFill
-			].join(`\n\t`),
-			ss: [
-				`let ss = mixKey(ss, dh(s, rs)) in`
-			].join(`\n\t`),
-			psk: [
-				`let ss = mixKeyAndHash(ss, psk) in`
-			].join(`\n\t`)
+		if (!message.tokens.length) {
+			let writeFun = [
+				`letfun writeMessage_${suffix}(me:principal, them:principal, hs:handshakestate, payload:bitstring, sid:sessionid) =`,
+				`let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in`,
+				`let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in`,
+				`let (cs1:cipherstate, ciphertext:bitstring) = encryptWithAd(cs, empty, payload) in`,
+				`let ss1 = symmetricstatepack(cs1, ck, h) in`,
+				`let hs1 = handshakestatepack(ss1, s, e, rs, re, psk, initiator) in`,
+				`let message_buffer = concat3(empty, empty, ciphertext) in`,
+				`(hs1, message_buffer).`
+			];
+			return writeFun.join('\n\t');
+		}
+		let ssIdx = 0;
+		let nextSs = () => {
+			ssIdx += 1;
+			return `ss${ssIdx}`;
 		};
+		let curSs = 'ss';
+		let curE = 'e';
+		let curS = 's';
+		let neExpr = 'empty';
+		let nsExpr = 'empty';
 		let writeFun = [
 			`letfun writeMessage_${suffix}(me:principal, them:principal, hs:handshakestate, payload:bitstring, sid:sessionid) =`,
-			`let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in`,
-			`let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = (empty, empty, empty) in`
+			`let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in`
 		];
 		message.tokens.forEach((token) => {
-			writeFun.push(messageTokenParsers[token]);
+			if (token === 'e') {
+				curE = 'e1';
+				neExpr = 'ne';
+				let nss = nextSs();
+				writeFun.push(`let e1 = generate_keypair(key_e(me, them, sid)) in`);
+				writeFun.push(`let ne = key2bit(getpublickey(e1)) in`);
+				writeFun.push(`let ${nss} = mixHash(${curSs}, ne) in`);
+				curSs = nss;
+				if (hasPsk) {
+					let nssPsk = nextSs();
+					writeFun.push(`let ${nssPsk} = mixKey(${curSs}, getpublickey(e1)) in`);
+					curSs = nssPsk;
+				} else {
+					writeFun.push(`(* No PSK, so skipping mixKey *)`);
+				}
+			} else if (token === 's') {
+				curS = 's1';
+				nsExpr = 'ns';
+				let nss = nextSs();
+				writeFun.push(`let s1 = generate_keypair(key_s(me)) in`);
+				writeFun.push(`let (${nss}:symmetricstate, ns:bitstring) = encryptAndHash(${curSs}, key2bit(getpublickey(s1))) in`);
+				curSs = nss;
+			} else if (token === 'ee') {
+				let nss = nextSs();
+				writeFun.push(`let ${nss} = mixKey(${curSs}, dh(${curE}, re)) in`);
+				curSs = nss;
+			} else if (token === 'es') {
+				let nss = nextSs();
+				let dhExpr = initiator ? `dh(${curE}, rs)` : `dh(${curS}, re)`;
+				writeFun.push(`let ${nss} = mixKey(${curSs}, ${dhExpr}) in`);
+				curSs = nss;
+			} else if (token === 'se') {
+				let nss = nextSs();
+				let dhExpr = initiator ? `dh(${curS}, re)` : `dh(${curE}, rs)`;
+				writeFun.push(`let ${nss} = mixKey(${curSs}, ${dhExpr}) in`);
+				curSs = nss;
+			} else if (token === 'ss') {
+				let nss = nextSs();
+				writeFun.push(`let ${nss} = mixKey(${curSs}, dh(${curS}, rs)) in`);
+				curSs = nss;
+			} else if (token === 'psk') {
+				let nss = nextSs();
+				writeFun.push(`let ${nss} = mixKeyAndHash(${curSs}, psk) in`);
+				curSs = nss;
+			}
 		});
-		writeFun = writeFun.concat([
-			`let (ss:symmetricstate, ciphertext:bitstring) = encryptAndHash(ss, payload) in`,
-			`let hs = handshakestatepack(ss, s, e, rs, re, psk, initiator) in`,
-			`let message_buffer = concat3(ne, ns, ciphertext) in`,
-		]);
-		writeFun = writeFun.concat(finalFill);
+		let ssFinal = nextSs();
+		writeFun.push(`let (${ssFinal}:symmetricstate, ciphertext:bitstring) = encryptAndHash(${curSs}, payload) in`);
+		writeFun.push(`let hs1 = handshakestatepack(${ssFinal}, ${curS}, ${curE}, rs, re, psk, initiator) in`);
+		writeFun.push(`let message_buffer = concat3(${neExpr}, ${nsExpr}, ciphertext) in`);
+		if (isFinal) {
+			writeFun.push(`let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(${ssFinal}) in`);
+			writeFun.push(`(hs1, message_buffer, cs1, cs2).`);
+		} else {
+			writeFun.push(`(hs1, message_buffer).`);
+		}
 		return writeFun.join('\n\t');
 	};
 
@@ -249,59 +311,93 @@ const NOISE2PV = {
 	};
 
 	const readMessageFun = (message, hasPsk, initiator, isFinal, suffix) => {
-		let ePskFill = hasPsk ?
-			`let ss = mixKey(ss, re) in` : `(* No PSK, so skipping mixKey *)`;
-		let esInitiatorFill = initiator ?
-			`let ss = mixKey(ss, dh(e, rs)) in` : `let ss = mixKey(ss, dh(s, re)) in`;
-		let seInitiatorFill = initiator ?
-			`let ss = mixKey(ss, dh(s, re)) in` : `let ss = mixKey(ss, dh(e, rs)) in`;
-		let authStaticKey = (message.tokens.indexOf('s') >= 0) ?
-			` && (rs = getpublickey(generate_keypair(key_s(them))))` : ``;
-		let finalFill = isFinal ? [
-			`\tlet (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss) in`,
-			`\t(hs, plaintext, true, cs1, cs2)`
-		] : [
-			`\t(hs, plaintext, true)`
-		];
-		let messageTokenParsers = {
-			e: [
-				`let re = bit2key(ne) in`,
-				`let ss = mixHash(ss, key2bit(re)) in`,
-				ePskFill
-			].join(`\n\t`),
-			s: [
-				`let (ss:symmetricstate, ne:bitstring, valid1:bool) = decryptAndHash(ss, ns) in`,
-				`let rs = bit2key(ne) in`
-			].join(`\n\t`),
-			ee: [
-				`let ss = mixKey(ss, dh(e, re)) in`
-			].join(`\n\t`),
-			es: [
-				esInitiatorFill
-			].join(`\n\t`),
-			se: [
-				seInitiatorFill
-			].join(`\n\t`),
-			ss: [
-				`let ss = mixKey(ss, dh(s, rs)) in`
-			].join(`\n\t`),
-			psk: [
-				`let ss = mixKeyAndHash(ss, psk) in`
-			].join(`\n\t`)
+		if (!message.tokens.length) {
+			let readFun = [
+				`letfun readMessage_${suffix}(me:principal, them:principal, hs:handshakestate, message:bitstring, sid:sessionid) =`,
+				`let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in`,
+				`let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = deconcat3(message) in`,
+				`let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in`,
+				`let (cs1:cipherstate, plaintext:bitstring, valid:bool) = decryptWithAd(cs, empty, ciphertext) in`,
+				`if (valid) then (`,
+				`\tlet ss1 = symmetricstatepack(cs1, ck, h) in`,
+				`\tlet hs1 = handshakestatepack(ss1, s, e, rs, re, psk, initiator) in`,
+				`\t(hs1, plaintext, true)`,
+				`).`
+			];
+			return readFun.join('\n\t');
+		}
+		let ssIdx = 0;
+		let nextSs = () => {
+			ssIdx += 1;
+			return `ss${ssIdx}`;
 		};
+		let curSs = 'ss';
+		let curRe = 're';
+		let curRs = 'rs';
+		let hasS = message.tokens.indexOf('s') >= 0;
 		let readFun = [
 			`letfun readMessage_${suffix}(me:principal, them:principal, hs:handshakestate, message:bitstring, sid:sessionid) =`,
 			`let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in`,
-			`let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = deconcat3(message) in`,
-			`let valid1 = true in`
+			`let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = deconcat3(message) in`
 		];
 		message.tokens.forEach((token) => {
-			readFun.push(messageTokenParsers[token]);
+			if (token === 'e') {
+				curRe = 're1';
+				let nss = nextSs();
+				readFun.push(`let re1 = bit2key(ne) in`);
+				readFun.push(`let ${nss} = mixHash(${curSs}, key2bit(re1)) in`);
+				curSs = nss;
+				if (hasPsk) {
+					let nssPsk = nextSs();
+					readFun.push(`let ${nssPsk} = mixKey(${curSs}, re1) in`);
+					curSs = nssPsk;
+				} else {
+					readFun.push(`(* No PSK, so skipping mixKey *)`);
+				}
+			} else if (token === 's') {
+				curRs = 'rs1';
+				let nss = nextSs();
+				readFun.push(`let (${nss}:symmetricstate, ns_plain:bitstring, valid1:bool) = decryptAndHash(${curSs}, ns) in`);
+				readFun.push(`let rs1 = bit2key(ns_plain) in`);
+				curSs = nss;
+			} else if (token === 'ee') {
+				let nss = nextSs();
+				readFun.push(`let ${nss} = mixKey(${curSs}, dh(e, ${curRe})) in`);
+				curSs = nss;
+			} else if (token === 'es') {
+				let nss = nextSs();
+				let dhExpr = initiator ? `dh(e, ${curRs})` : `dh(s, ${curRe})`;
+				readFun.push(`let ${nss} = mixKey(${curSs}, ${dhExpr}) in`);
+				curSs = nss;
+			} else if (token === 'se') {
+				let nss = nextSs();
+				let dhExpr = initiator ? `dh(s, ${curRe})` : `dh(e, ${curRs})`;
+				readFun.push(`let ${nss} = mixKey(${curSs}, ${dhExpr}) in`);
+				curSs = nss;
+			} else if (token === 'ss') {
+				let nss = nextSs();
+				readFun.push(`let ${nss} = mixKey(${curSs}, dh(s, ${curRs})) in`);
+				curSs = nss;
+			} else if (token === 'psk') {
+				let nss = nextSs();
+				readFun.push(`let ${nss} = mixKeyAndHash(${curSs}, psk) in`);
+				curSs = nss;
+			}
 		});
+		let ssFinal = nextSs();
+		let validCond = hasS ?
+			`(valid1 && valid2) && (${curRs} = getpublickey(generate_keypair(key_s(them))))` :
+			`valid2`;
+		let finalFill = isFinal ? [
+			`\tlet (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(${ssFinal}) in`,
+			`\t(hs1, plaintext, true, cs1, cs2)`
+		] : [
+			`\t(hs1, plaintext, true)`
+		];
 		readFun = readFun.concat([
-			`let (ss:symmetricstate, plaintext:bitstring, valid2:bool) = decryptAndHash(ss, ciphertext) in`,
-			`if ((valid1 && valid2)${authStaticKey}) then (`,
-			`\tlet hs = handshakestatepack(ss, s, e, rs, re, psk, initiator) in`,
+			`let (${ssFinal}:symmetricstate, plaintext:bitstring, valid2:bool) = decryptAndHash(${curSs}, ciphertext) in`,
+			`if (${validCond}) then (`,
+			`\tlet hs1 = handshakestatepack(${ssFinal}, s, e, ${curRs}, ${curRe}, psk, initiator) in`,
 			`${finalFill.join('\n\t')}`,
 			`).`
 		]);
@@ -324,8 +420,6 @@ const NOISE2PV = {
 
 	const events = (pattern) => {
 		let ev = [
-			'event Error().',
-			'event SendEnd(bool).',
 			'event RecvEnd(bool).',
 			'event SendMsg(principal, principal, stage, bitstring).',
 			'event RecvMsg(principal, principal, stage, bitstring).',
@@ -338,54 +432,58 @@ const NOISE2PV = {
 		return ev;
 	};
 
-	const queries = (pattern) => {
+	const queries = (pattern, attacker) => {
 		let quer = [
-			`query c:principal, m:bitstring, sid_a:sessionid, sid_b:sessionid, s:stage, b:bitstring, px:phasen, py:phasen, pz:phasen;`,
+			`query c:principal, m:bitstring, sid_a:sessionid, sid_b:sessionid, px:phasen, py:phasen, pz:phasen;`,
 		];
-		let sends = preMessagesSendStatic(pattern) ? 0 : messagesSendStatic(pattern);
-		let recvs = preMessagesRecvStatic(pattern) ? 0 : messagesRecvStatic(pattern);
+		let sendsDh = messagesSendStaticDh(pattern);
+		let recvsDh = messagesRecvStaticDh(pattern);
 		let psk = messagesPsk(pattern);
 		pattern.messages.forEach((message, i) => {
-			let send = (i % 2) ? 'bob' : 'alice';
-			let recv = (i % 2) ? 'alice' : 'bob';
+			let send = (message.dir === 'send') ? 'alice' : 'bob';
+			let recv = (message.dir === 'send') ? 'bob' : 'alice';
 			let sendsid = `sid_${send[0]}`;
 			let recvsid = `sid_${recv[0]}`;
 			let abc = util.abc[i];
-			let confQuery21 = (params.attacker === 'active') ? '2' : '1';
-			let confQuery43 = (params.attacker === 'active') ? '4' : '3';
-			let leakS = (px, py, isSend, includePsk, force) => {
+			let confQuery21 = (attacker === 'active') ? '2' : '1';
+			let confQuery43 = (attacker === 'active') ? '4' : '3';
+			let leakS = (px, py, isSend, includePsk) => {
 				let x = isSend ? send : recv;
-				let y = (x === 'alice') ? sends : recvs;
-				let s = ((y >= 0) || force) ? `(event(LeakS(${px}, ${x})))` : '';
+				let y = (x === 'alice') ? sendsDh : recvsDh;
+				let s = ((y >= 0) && (y <= i)) ? `(event(LeakS(${px}, ${x})))` : '';
 				let p = (includePsk && (psk >= 0) && (psk <= i)) ? `(event(LeakPsk(${py}, alice, bob)))` : '';
 				let a = (s.length && p.length) ? ` && ` : '';
 				return `${s}${a}${p}`;
 			};
 			let conf21 = () => {
-				return leakS('px', 'py', false, true, false) || 'false';
+				return leakS('px', 'py', false, true) || 'false';
 			};
 			let conf43 = () => {
-				let s = leakS('phase0', 'phase0', false, true, true);
-				let p = leakS('px', 'py', false, true, true);
-				let b = leakS('pz', 'pz', true, false, true);
-				let a = (s.length && p.length) ? ` || ` : '';
-				let d = (p.length && b.length) ? ` && ` : '';
-				return (s.length && b.length > 5) ? `(${s})${a}(${p}${d}${b})` : s.length ? `(${s})${a}(${p})` : b.length ? `(${b})` : 'false';
+				let s = leakS('phase0', 'phase0', false, true);
+				let p = leakS('px', 'py', false, true);
+				let b = leakS('pz', 'pz', true, false);
+				if (!s.length) {
+					return 'false';
+				}
+				if (!b.length) {
+					return `(${s})`;
+				}
+				return `(${s}) || (${p} && ${b})`;
 			};
 			let conf5 = () => {
-				return leakS('phase0', 'phase0', false, true, false) || 'false';
+				return leakS('phase0', 'phase0', false, true) || 'false';
 			};
 			quer = quer.concat([
 				`(* Message ${abc}: Authentication sanity *)`,
 				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, ${recv}, stagepack_${abc}(${sendsid}), m)));`,
 				`(* Message ${abc}: Authentication 1 *)`,
-				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, c, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true, false) || 'false'}) || (${leakS('phase0', 'phase0', false, true) || 'false'});`,
+				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, c, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true) || 'false'}) || (${leakS('phase0', 'phase0', false, true) || 'false'});`,
 				`(* Message ${abc}: Authentication 2 *)`,
-				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, c, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true, false) || 'false'});`,
+				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, c, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true) || 'false'});`,
 				`(* Message ${abc}: Authentication 3 *)`,
-				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, ${recv}, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true, false) || 'false'}) || (${leakS('phase0', 'phase0', false, true) || 'false'});`,
+				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, ${recv}, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true) || 'false'}) || (${leakS('phase0', 'phase0', false, true) || 'false'});`,
 				`(* Message ${abc}: Authentication 4 *)`,
-				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, ${recv}, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true, false) || 'false'});`
+				`\tevent(RecvMsg(${recv}, ${send}, stagepack_${abc}(${recvsid}), m)) ==> (event(SendMsg(${send}, ${recv}, stagepack_${abc}(${sendsid}), m))) || (${leakS('phase0', 'phase0', true, true) || 'false'});`
 			]);
 			quer = quer.concat([
 				`(* Message ${abc}: Confidentiality sanity *)`,
@@ -431,8 +529,8 @@ const NOISE2PV = {
 			psk: hasPsk ?
 				'key_psk(me, them)' : util.emptyKey
 		};
-		let outStatic = sends >= 0 ?
-			`out(pub, getpublickey(s));` : `(* No static key initialized *)`;
+		let outStatic = preMessagesSendStatic(pattern) ?
+			`out(pub, getpublickey(s));` : `(* No pre-message static key *)`;
 		let phase0End = (pattern.messages[pattern.messages.length - 1].dir === 'recv') ?
 			`event RecvEnd(valid)` : `(* Not last recipient *)`;
 		let initiator = [
@@ -444,7 +542,7 @@ const NOISE2PV = {
 		];
 		let finalKex = finalKeyExchangeMessage(pattern);
 		if (preMessagesSendEphemeral(pattern)) {
-			initiator.push(`out(pub, getpublickey(e));`);
+			initiator.push(`\tout(pub, getpublickey(e));`);
 		}
 		initiator = initiator.concat([
 			`\tlet rs = ${init.rs} in`,
@@ -462,21 +560,23 @@ const NOISE2PV = {
 				(pattern.messages[i + 1].tokens.length ? ' | (' : ' | !(') : ' | (';
 			let splitCipherState = isFinal ?
 				`, cs1:cipherstate, cs2:cipherstate` : ``;
+			let hsIn = (i <= finalKex) ? 'hs' : 'hs1';
+			let hsOut = (i <= finalKex) ? 'hs1' : 'hs2';
 			let statePack = (i <= finalKex) ? `get statestore(=me, =them, =sid, statepack_${abc}(hs)) in` : [
 				`get statestore(=me, =them, =sid, statepack_${abc}(hs, cs1, cs2)) in`,
-				`let hs = handshakestatesetcs(hs, ${msgDirSend? 'cs1' : 'cs2'}) in`
+				`let hs1 = handshakestatesetcs(hs, ${msgDirSend ? 'cs1' : 'cs2'}) in`
 			].join('\n\t\t');
 			let statePackNext = (i < finalKex) ?
-				`statepack_${abcn}(hs)` :
-				`statepack_${abcn}(hs, ${isFinal? 'cs1, cs2' :
-					(msgDirSend? 'handshakestategetcs(hs), cs2' : 'cs1, handshakestategetcs(hs)')})`;
+				`statepack_${abcn}(${hsOut})` :
+				`statepack_${abcn}(${hsOut}, ${isFinal ? 'cs1, cs2' :
+					(msgDirSend ? `handshakestategetcs(${hsOut}), cs2` : `cs1, handshakestategetcs(${hsOut})`)})`;
 			let stateStore = (i < (pattern.messages.length - 1)) ?
 				`insert statestore(me, them, sid, ${statePackNext});` :
 				`(* Final message, do not pack state *)`;
 			if (msgDirSend) {
 				initiator = initiator.concat([
 					`\t${statePack}`,
-					`\tlet (hs:handshakestate, message_${abc}:bitstring${splitCipherState}) = writeMessage_${abc}(me, them, hs, msg_${abc}(me, them, sid), sid) in`,
+					`\tlet (${hsOut}:handshakestate, message_${abc}:bitstring${splitCipherState}) = writeMessage_${abc}(me, them, ${hsIn}, msg_${abc}(me, them, sid), sid) in`,
 					`\tevent SendMsg(me, them, stagepack_${abc}(sid), msg_${abc}(me, them, sid));`,
 					`\t${stateStore}`,
 					`\tout(pub, message_${abc})`,
@@ -486,7 +586,7 @@ const NOISE2PV = {
 				initiator = initiator.concat([
 					`\t${statePack}`,
 					`\tin(pub, message_${abc}:bitstring);`,
-					`\tlet (hs:handshakestate, plaintext_${abc}:bitstring, valid:bool${splitCipherState}) = readMessage_${abc}(me, them, hs, message_${abc}, sid) in`,
+					`\tlet (${hsOut}:handshakestate, plaintext_${abc}:bitstring, valid:bool${splitCipherState}) = readMessage_${abc}(me, them, ${hsIn}, message_${abc}, sid) in`,
 					`\tevent RecvMsg(me, them, stagepack_${abc}(sid), plaintext_${abc});`,
 					`\t${stateStore}`,
 					(i === (pattern.messages.length - 1)) ? `\t${phase0End}` : `\t0`,
@@ -537,8 +637,8 @@ const NOISE2PV = {
 			psk: hasPsk ?
 				'key_psk(them, me)' : util.emptyKey
 		};
-		let outStatic = recvs >= 0 ?
-			`out(pub, getpublickey(s));` : `(* No static key initialized *)`;
+		let outStatic = preMessagesRecvStatic(pattern) ?
+			`out(pub, getpublickey(s));` : `(* No pre-message static key *)`;
 		let phase0End = (pattern.messages[pattern.messages.length - 1].dir === 'send') ?
 			`event RecvEnd(valid)` : `(* Not last recipient *)`;
 		let responder = [
@@ -550,7 +650,7 @@ const NOISE2PV = {
 		];
 		let finalKex = finalKeyExchangeMessage(pattern);
 		if (preMessagesRecvEphemeral(pattern)) {
-			responder.push(`out(pub, getpublickey(e));`);
+			responder.push(`\tout(pub, getpublickey(e));`);
 		}
 		responder = responder.concat([
 			`\tlet rs = ${init.rs} in`,
@@ -568,14 +668,16 @@ const NOISE2PV = {
 				(pattern.messages[i + 1].tokens.length ? ' | (' : ' | !(') : ' | (';
 			let splitCipherState = isFinal ?
 				`, cs1:cipherstate, cs2:cipherstate` : ``;
+			let hsIn = (i <= finalKex) ? 'hs' : 'hs1';
+			let hsOut = (i <= finalKex) ? 'hs1' : 'hs2';
 			let statePack = (i <= finalKex) ? `get statestore(=me, =them, =sid, statepack_${abc}(hs)) in` : [
 				`get statestore(=me, =them, =sid, statepack_${abc}(hs, cs1, cs2)) in`,
-				`let hs = handshakestatesetcs(hs, ${msgDirSend? 'cs1' : 'cs2'}) in`
+				`let hs1 = handshakestatesetcs(hs, ${msgDirSend ? 'cs1' : 'cs2'}) in`
 			].join('\n\t\t');
 			let statePackNext = (i < finalKex) ?
-				`statepack_${abcn}(hs)` :
-				`statepack_${abcn}(hs, ${isFinal? 'cs1, cs2' :
-					(msgDirSend? 'handshakestategetcs(hs), cs2' : 'cs1, handshakestategetcs(hs)')})`;
+				`statepack_${abcn}(${hsOut})` :
+				`statepack_${abcn}(${hsOut}, ${isFinal ? 'cs1, cs2' :
+					(msgDirSend ? `handshakestategetcs(${hsOut}), cs2` : `cs1, handshakestategetcs(${hsOut})`)})`;
 			let stateStore = (i < (pattern.messages.length - 1)) ?
 				`insert statestore(me, them, sid, ${statePackNext});` :
 				`(* Final message, do not pack state *)`;
@@ -583,7 +685,7 @@ const NOISE2PV = {
 				responder = responder.concat([
 					`\t${statePack}`,
 					`\tin(pub, message_${abc}:bitstring);`,
-					`\tlet (hs:handshakestate, plaintext_${abc}:bitstring, valid:bool${splitCipherState}) = readMessage_${abc}(me, them, hs, message_${abc}, sid) in`,
+					`\tlet (${hsOut}:handshakestate, plaintext_${abc}:bitstring, valid:bool${splitCipherState}) = readMessage_${abc}(me, them, ${hsIn}, message_${abc}, sid) in`,
 					`\tevent RecvMsg(me, them, stagepack_${abc}(sid), plaintext_${abc});`,
 					`\t${stateStore}`,
 					(i === (pattern.messages.length - 1)) ? `\t${phase0End}` : `\t0`,
@@ -592,7 +694,7 @@ const NOISE2PV = {
 			} else {
 				responder = responder.concat([
 					`\t${statePack}`,
-					`\tlet (hs:handshakestate, message_${abc}:bitstring${splitCipherState}) = writeMessage_${abc}(me, them, hs, msg_${abc}(me, them, sid), sid) in`,
+					`\tlet (${hsOut}:handshakestate, message_${abc}:bitstring${splitCipherState}) = writeMessage_${abc}(me, them, ${hsIn}, msg_${abc}(me, them, sid), sid) in`,
 					`\tevent SendMsg(me, them, stagepack_${abc}(sid), msg_${abc}(me, them, sid));`,
 					`\t${stateStore}`,
 					`\tout(pub, message_${abc})`,
@@ -641,18 +743,18 @@ const NOISE2PV = {
 					`\tlet cs_y = handshakestategetcs(hs_y) in`,
 					`\tlet (k_x:key, n_x:nonce) = cipherstateunpack(cs_x) in`,
 					`\tlet (k_y:key, n_y:nonce) = cipherstateunpack(cs_y) in`,
-					`\tif ((k_x = k_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (`,
+					`\tif ((k_x <> bit2key(empty)) && (k_x = k_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (`,
 					`\t\tevent RepeatingKey_${util.abc[i]}(a)`,
 					`\t)`
 				]);
 			} else {
-				let csn = (i % 2) ? '2' : '1';
+				let csn = (message.dir === 'send') ? '1' : '2';
 				repeatingKeysQuery = repeatingKeysQuery.concat([
 					`\tget statestore(a, b, sid_x, statepack_${util.abc[i]}(hs_x, cs1_x, cs2_x)) in`,
 					`\tget statestore(c, d, sid_y, statepack_${util.abc[i]}(hs_y, cs1_y, cs2_y)) in`,
 					`\tlet (k${csn}_x:key, n${csn}_x:nonce) = cipherstateunpack(cs${csn}_x) in`,
 					`\tlet (k${csn}_y:key, n${csn}_y:nonce) = cipherstateunpack(cs${csn}_y) in`,
-					`\tif ((k${csn}_x = k${csn}_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (`,
+					`\tif ((k${csn}_x <> bit2key(empty)) && (k${csn}_x = k${csn}_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (`,
 					`\t\tevent RepeatingKey_${util.abc[i]}(a)`,
 					`\t)`
 				]);
@@ -667,13 +769,12 @@ const NOISE2PV = {
 	};
 
 	const processFuns = (pattern) => {
-		let hasPsk = messagesPsk(pattern) >= 0;
 		let proc = [
 			`out(pub, key_s(charlie));`,
 			`!(`,
-			`\tnew sid:sessionid;`,
-			`\tinitiator(alice, bob, sid) | initiator(alice, charlie, sid) |`,
-			`\tresponder(bob, alice, sid) | responder(bob, charlie, sid)`,
+			`\tnew s_id:sessionid;`,
+			`\tinitiator(alice, bob, s_id) | initiator(alice, charlie, s_id) |`,
+			`\tresponder(bob, alice, s_id) | responder(bob, charlie, s_id)`,
 			`\t(* | !repeatingKeysQuery() *)`
 		];
 		proc = proc.concat([')']);
@@ -681,11 +782,8 @@ const NOISE2PV = {
 	};
 
 	const parse = (pattern, passive) => {
-		let t = `set attacker = active.`
-		if (passive) {
-			params.attacker = 'passive';
-			t = 'set attacker = passive.';
-		}
+		let attacker = passive ? 'passive' : 'active';
+		let t = passive ? 'set attacker = passive.' : 'set attacker = active.';
 		let s = typeFuns(pattern).join('\n');
 		let i = initializeFuns(pattern).join('\n\n');
 		let w = writeMessageFuns(pattern).join('\n\n');
@@ -696,7 +794,7 @@ const NOISE2PV = {
 		let b = responderFun(pattern).join('\n\t');
 		let k = repeatingKeysQueryFun(pattern).join('\n\t');
 		let p = processFuns(pattern).join('\n\t');
-		let q = queries(pattern).join('\n');
+		let q = queries(pattern, attacker).join('\n');
 		let parsed = {
 			t,
 			s,

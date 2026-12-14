@@ -2,13 +2,16 @@
  * STATE MANAGEMENT                                                 *
  * ---------------------------------------------------------------- */
 
-use crate::{consts::{DHLEN, EMPTY_HASH, EMPTY_KEY, HASHLEN, MAC_LENGTH, MAX_NONCE, ZEROLEN},
-			error::NoiseError,
-			prims::{decrypt, encrypt, hash, hash_with_context, hkdf},
-			types::{Hash, Key, Keypair, Nonce, Psk, PublicKey},
-			utils::from_slice_hashlen};
+use crate::{
+	consts::{DHLEN, EMPTY_HASH, EMPTY_KEY, HASHLEN, MAC_LENGTH, MAX_NONCE, ZEROLEN},
+	error::NoiseError,
+	prims::{decrypt, encrypt, hash, hash_with_context, hkdf},
+	types::{Hash, Key, Keypair, Nonce, Psk, PublicKey},
+	utils::from_slice_hashlen,
+};
 use zeroize::Zeroize;
 
+#[derive(Clone)]
 pub(crate) struct CipherState {
 	k: Key,
 	n: Nonce,
@@ -51,49 +54,63 @@ impl CipherState {
 	}
 
 	pub(crate) fn encrypt_with_ad(
-		&mut self, ad: &[u8], in_out: &mut [u8], mac: &mut [u8; MAC_LENGTH]) -> Result<(), NoiseError> {
-		let nonce = self.n.get_value()?;
-		if self.has_key() {
-			encrypt(from_slice_hashlen(&self.k.as_bytes()[..]), nonce, ad, in_out, mac);
-			self.n.increment();
-			return Ok(());
-		}
-			Err(NoiseError::EmptyKeyError)
-	}
-
-	pub(crate) fn decrypt_with_ad(
-		&mut self, ad: &[u8], in_out: &mut [u8], mac: &mut [u8; MAC_LENGTH]
+		&mut self, ad: &[u8], in_out: &mut [u8], mac: &mut [u8; MAC_LENGTH],
 	) -> Result<(), NoiseError> {
 		let nonce = self.n.get_value()?;
 		if self.has_key() {
-			if decrypt(from_slice_hashlen(&self.k.as_bytes()[..]), nonce, ad, in_out, mac) {
+			let mut key_bytes = self.k.as_bytes();
+			encrypt(key_bytes, nonce, ad, in_out, mac);
+			key_bytes.zeroize();
+			self.n.increment();
+			return Ok(());
+		}
+		Err(NoiseError::EmptyKeyError)
+	}
+
+	pub(crate) fn decrypt_with_ad(
+		&mut self, ad: &[u8], in_out: &mut [u8], mac: &mut [u8; MAC_LENGTH],
+	) -> Result<(), NoiseError> {
+		let nonce = self.n.get_value()?;
+		if self.has_key() {
+			let mut key_bytes = self.k.as_bytes();
+			let ok = decrypt(key_bytes, nonce, ad, in_out, mac);
+			key_bytes.zeroize();
+			if ok {
 				self.n.increment();
 				return Ok(());
 			}
 			return Err(NoiseError::DecryptionError);
 		}
-			Err(NoiseError::EmptyKeyError)
+		Err(NoiseError::EmptyKeyError)
 	}
 
 	#[allow(dead_code)]
 	pub(crate) fn rekey(&mut self) {
+		if !self.has_key() {
+			return;
+		}
 		let mut in_out = EMPTY_KEY;
+		let mut key_bytes = self.k.as_bytes();
 		encrypt(
-			from_slice_hashlen(&self.k.as_bytes()[..]),
+			key_bytes,
 			MAX_NONCE,
 			&ZEROLEN[..],
 			&mut in_out[..],
 			&mut [0u8; 16],
 		);
+		key_bytes.zeroize();
 		self.k.clear();
 		self.k = Key::from_bytes(in_out);
 		in_out.zeroize();
 	}
 
 	pub(crate) fn write_message_regular(
-		&mut self, in_out: &mut [u8]
+		&mut self, in_out: &mut [u8],
 	) -> Result<(), NoiseError> {
-		let (in_out, mac) = in_out.split_at_mut(in_out.len()-MAC_LENGTH);
+		if in_out.len() < MAC_LENGTH {
+			return Err(NoiseError::UnsupportedMessageLengthError);
+		}
+		let (in_out, mac) = in_out.split_at_mut(in_out.len() - MAC_LENGTH);
 		let mut temp_mac: [u8; MAC_LENGTH] = [0u8; MAC_LENGTH];
 		self.encrypt_with_ad(&ZEROLEN[..], in_out, &mut temp_mac)?;
 		mac.copy_from_slice(&temp_mac[..]);
@@ -101,17 +118,28 @@ impl CipherState {
 	}
 
 	pub(crate) fn read_message_regular(
-		&mut self, in_out: &mut [u8]
+		&mut self, in_out: &mut [u8],
 	) -> Result<(), NoiseError> {
-		let (in_out, mac) = in_out.split_at_mut(in_out.len()-MAC_LENGTH);
+		if in_out.len() < MAC_LENGTH {
+			return Err(NoiseError::UnsupportedMessageLengthError);
+		}
+		let (in_out, mac) = in_out.split_at_mut(in_out.len() - MAC_LENGTH);
 		let mut temp_mac: [u8; MAC_LENGTH] = [0u8; MAC_LENGTH];
 		temp_mac.copy_from_slice(mac);
 		self.decrypt_with_ad(&ZEROLEN[..], in_out, &mut temp_mac)?;
+		mac.zeroize();
 		temp_mac.zeroize();
 		Ok(())
 	}
 }
 
+impl Drop for CipherState {
+	fn drop(&mut self) {
+		self.clear();
+	}
+}
+
+#[derive(Clone)]
 pub struct SymmetricState {
 	cs: CipherState,
 	ck: Hash,
@@ -122,20 +150,20 @@ impl SymmetricState {
 	pub(crate) fn clear(&mut self) {
 		self.cs.clear_key();
 		self.ck.clear();
+		self.h.clear();
 	}
 
 	pub(crate) fn initialize_symmetric(protocol_name: &[u8]) -> Self {
-		let h: Hash;
-		match protocol_name.len() {
+		let h: Hash = match protocol_name.len() {
 			0..=31 => {
 				let mut temp = [0u8; HASHLEN];
 				let (protocol_name_len, _) = temp.split_at_mut(protocol_name.len());
 				protocol_name_len.copy_from_slice(protocol_name);
-				h = Hash::from_bytes(from_slice_hashlen(&temp[..]));
+				Hash::from_bytes(from_slice_hashlen(&temp[..]))
 			},
-			32 => h = Hash::from_bytes(from_slice_hashlen(protocol_name)),
-			_ => h = Hash::from_bytes(hash(protocol_name)),
-		}
+			32 => Hash::from_bytes(from_slice_hashlen(protocol_name)),
+			_ => Hash::from_bytes(hash(protocol_name)),
+		};
 		let ck: Hash = Hash::from_bytes(from_slice_hashlen(&h.as_bytes()[..]));
 		let cs: CipherState = CipherState::new();
 		Self {
@@ -161,6 +189,10 @@ impl SymmetricState {
 		let mut temp_k: [u8; 32] = EMPTY_KEY;
 		temp_k.copy_from_slice(&out1[..32]);
 		self.cs = CipherState::from_key(Key::from_bytes(temp_k));
+		out0.zeroize();
+		out1.zeroize();
+		out2.zeroize();
+		temp_k.zeroize();
 	}
 
 	pub(crate) fn mix_hash(&mut self, data: &[u8]) {
@@ -181,13 +213,15 @@ impl SymmetricState {
 			&mut out2[..],
 		);
 		self.ck = Hash::from_bytes(out0);
-		let temp_h: [u8; HASHLEN] = out1;
-		let temp_k: [u8; DHLEN] = out2;
+		let mut temp_h: [u8; HASHLEN] = out1;
+		let mut temp_k: [u8; DHLEN] = out2;
 		self.mix_hash(&temp_h[..]);
 		self.cs = CipherState::from_key(Key::from_bytes(temp_k));
 		out0.zeroize();
 		out1.zeroize();
 		out2.zeroize();
+		temp_h.zeroize();
+		temp_k.zeroize();
 	}
 
 	#[allow(dead_code)]
@@ -196,22 +230,30 @@ impl SymmetricState {
 	}
 
 	pub(crate) fn encrypt_and_hash(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
-			let mut temp_mac: [u8; MAC_LENGTH] = [0u8;MAC_LENGTH];
-			let (plaintext, mac) = in_out.split_at_mut(in_out.len()-MAC_LENGTH);
-			self.cs.encrypt_with_ad(&self.h.as_bytes()[..], plaintext, &mut temp_mac)?;
-			mac.copy_from_slice(&temp_mac[..]);
-			self.mix_hash(in_out);
-			Ok(())
+		if in_out.len() < MAC_LENGTH {
+			return Err(NoiseError::MissingHsMacError);
+		}
+		let mut temp_mac: [u8; MAC_LENGTH] = [0u8; MAC_LENGTH];
+		let (plaintext, mac) = in_out.split_at_mut(in_out.len() - MAC_LENGTH);
+		self.cs.encrypt_with_ad(&self.h.as_bytes()[..], plaintext, &mut temp_mac)?;
+		mac.copy_from_slice(&temp_mac[..]);
+		self.mix_hash(in_out);
+		Ok(())
 	}
 
 	pub(crate) fn decrypt_and_hash(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
-			let temp: Vec<u8> = in_out.to_vec();
-			let (ciphertext, mac) = in_out.split_at_mut(in_out.len()-MAC_LENGTH);
-			let mut temp_mac: [u8; MAC_LENGTH] = [0u8;MAC_LENGTH];
-			temp_mac.copy_from_slice(mac);
-			self.cs.decrypt_with_ad(&self.h.as_bytes()[..], ciphertext, &mut temp_mac)?;
-			self.mix_hash(&temp);
-			Ok(())
+		if in_out.len() < MAC_LENGTH {
+			return Err(NoiseError::MissingHsMacError);
+		}
+		let temp: Vec<u8> = in_out.to_vec();
+		let (ciphertext, mac) = in_out.split_at_mut(in_out.len() - MAC_LENGTH);
+		let mut temp_mac: [u8; MAC_LENGTH] = [0u8; MAC_LENGTH];
+		temp_mac.copy_from_slice(mac);
+		self.cs.decrypt_with_ad(&self.h.as_bytes()[..], ciphertext, &mut temp_mac)?;
+		mac.zeroize();
+		temp_mac.zeroize();
+		self.mix_hash(&temp);
+		Ok(())
 	}
 
 	pub(crate) fn split(&mut self) -> (CipherState, CipherState) {
@@ -228,14 +270,20 @@ impl SymmetricState {
 		);
 		let cs1: CipherState =
 			CipherState::from_key(Key::from_bytes(from_slice_hashlen(&temp_k1[..32])));
-		temp_k1.copy_from_slice(&EMPTY_HASH[..]);
+		temp_k1.zeroize();
 		let cs2: CipherState =
 			CipherState::from_key(Key::from_bytes(from_slice_hashlen(&temp_k2[..32])));
-		temp_k2.copy_from_slice(&EMPTY_HASH[..]);
+		temp_k2.zeroize();
+		out2.zeroize();
 		(cs1, cs2)
 	}
 }
 
+impl Drop for SymmetricState {
+	fn drop(&mut self) {
+		self.clear();
+	}
+}
 
 pub struct HandshakeState {
 	ss:  SymmetricState,
@@ -248,6 +296,7 @@ pub struct HandshakeState {
 
 impl HandshakeState {
 	pub(crate) fn clear(&mut self) {
+		self.ss.clear();
 		self.s.clear();
 		self.e.clear();
 		self.re.clear();
@@ -266,8 +315,10 @@ impl HandshakeState {
 		let protocol_name = b"Noise_I1K1_25519_ChaChaPoly_BLAKE2s";
 		let mut ss: SymmetricState = SymmetricState::initialize_symmetric(&protocol_name[..]);
 		ss.mix_hash(prologue);
+		let e = Keypair::new_empty();
+		let re = PublicKey::empty();
 		ss.mix_hash(&rs.as_bytes()[..]);
-		HandshakeState{ss, s, e: Keypair::new_empty(), rs, re: PublicKey::empty(), psk}
+		HandshakeState { ss, s, e, rs, re, psk }
 	}
 
 	pub(crate) fn initialize_responder(prologue: &[u8], s: Keypair, psk: Psk) -> HandshakeState {
@@ -275,10 +326,13 @@ impl HandshakeState {
 		let mut ss: SymmetricState = SymmetricState::initialize_symmetric(&protocol_name[..]);
 		ss.mix_hash(prologue);
 		let rs = PublicKey::empty();
+		let e = Keypair::new_empty();
+		let re = PublicKey::empty();
 		ss.mix_hash(&s.get_public_key().as_bytes()[..]);
-		HandshakeState{ss, s, e: Keypair::new_empty(), rs, re: PublicKey::empty(), psk}
+		HandshakeState { ss, s, e, rs, re, psk }
 	}
 	pub(crate) fn write_message_a(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
+		let mut ss = self.ss.clone();
 		if in_out.len() < DHLEN {
 			return Err(NoiseError::MissingneError);
 		}
@@ -287,16 +341,21 @@ impl HandshakeState {
 		}
 		let (ne, in_out) = in_out.split_at_mut(DHLEN);
 		ne.copy_from_slice(&self.e.get_public_key().as_bytes()[..]);
-		self.ss.mix_hash(ne);
+		ss.mix_hash(ne);
 		/* No PSK, so skipping mixKey */
+		if in_out.len() < DHLEN {
+			return Err(NoiseError::MissingnsError);
+		}
 		let (ns, in_out) = in_out.split_at_mut(DHLEN);
 		ns[..DHLEN].copy_from_slice(&self.s.get_public_key().as_bytes()[..]);
-		self.ss.mix_hash(ns);
-		self.ss.mix_hash(in_out);
+		ss.mix_hash(ns);
+		ss.mix_hash(in_out);
+		self.ss = ss;
 		Ok(())
 	}
 
 	pub(crate) fn write_message_b(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
+		let mut ss = self.ss.clone();
 		if in_out.len() < DHLEN {
 			return Err(NoiseError::MissingneError);
 		}
@@ -305,64 +364,82 @@ impl HandshakeState {
 		}
 		let (ne, in_out) = in_out.split_at_mut(DHLEN);
 		ne.copy_from_slice(&self.e.get_public_key().as_bytes()[..]);
-		self.ss.mix_hash(ne);
+		ss.mix_hash(ne);
 		/* No PSK, so skipping mixKey */
-		self.ss.mix_key(&self.e.dh(&self.re.as_bytes()));
-		self.ss.mix_key(&self.s.dh(&self.re.as_bytes()));
-		self.ss.encrypt_and_hash(in_out)?;
+		ss.mix_key(&self.e.dh(&self.re.as_bytes()));
+		ss.mix_key(&self.s.dh(&self.re.as_bytes()));
+		ss.encrypt_and_hash(in_out)?;
+		self.ss = ss;
 		Ok(())
 	}
 
 	pub(crate) fn write_message_c(&mut self, in_out: &mut [u8]) -> Result<(Hash, CipherState, CipherState), NoiseError> {
-		self.ss.mix_key(&self.s.dh(&self.re.as_bytes()));
-		self.ss.encrypt_and_hash(in_out)?;
-		let h: Hash = Hash::from_bytes(from_slice_hashlen(&self.ss.h.as_bytes()));
-		let (cs1, cs2) = self.ss.split();
-		self.ss.clear();
+		let mut ss = self.ss.clone();
+		ss.mix_key(&self.s.dh(&self.re.as_bytes()));
+		ss.encrypt_and_hash(in_out)?;
+		let h: Hash = Hash::from_bytes(from_slice_hashlen(&ss.h.as_bytes()));
+		let (cs1, cs2) = ss.split();
+		ss.clear();
+		self.ss = ss;
 		Ok((h, cs1, cs2))
 	}
 
 
 	pub(crate) fn read_message_a(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
-		if in_out.len() < MAC_LENGTH+DHLEN {
+		let mut ss = self.ss.clone();
+		if in_out.len() < DHLEN {
 			return Err(NoiseError::MissingreError);
 		}
-		let (re, in_out) = in_out.split_at_mut(DHLEN);
-		self.re = PublicKey::from_bytes(from_slice_hashlen(re))?;
-		self.ss.mix_hash(&self.re.as_bytes()[..DHLEN]);
+		let (re_bytes, in_out) = in_out.split_at_mut(DHLEN);
+		let re = PublicKey::from_bytes(from_slice_hashlen(re_bytes))?;
+		ss.mix_hash(&re.as_bytes()[..DHLEN]);
 		/* No PSK, so skipping mixKey */
 		if in_out.len() < DHLEN {
 			return Err(NoiseError::MissingrsError);
 		}
-		let (rs, in_out) = in_out.split_at_mut(DHLEN);
-		self.ss.mix_hash(rs);
-		self.rs = PublicKey::from_bytes(from_slice_hashlen(rs))?;
-		self.ss.mix_hash(in_out);
+		let (rs_bytes, in_out) = in_out.split_at_mut(DHLEN);
+		ss.mix_hash(rs_bytes);
+		let rs = PublicKey::from_bytes(from_slice_hashlen(rs_bytes))?;
+		ss.mix_hash(in_out);
+		self.ss = ss;
+		self.re = re;
+		self.rs = rs;
 		Ok(())
 	}
 
 	pub(crate) fn read_message_b(&mut self, in_out: &mut [u8]) -> Result<(), NoiseError> {
-		if in_out.len() < MAC_LENGTH+DHLEN {
+		let mut ss = self.ss.clone();
+		if in_out.len() < DHLEN {
 			return Err(NoiseError::MissingreError);
 		}
-		let (re, in_out) = in_out.split_at_mut(DHLEN);
-		self.re = PublicKey::from_bytes(from_slice_hashlen(re))?;
-		self.ss.mix_hash(&self.re.as_bytes()[..DHLEN]);
+		let (re_bytes, in_out) = in_out.split_at_mut(DHLEN);
+		let re = PublicKey::from_bytes(from_slice_hashlen(re_bytes))?;
+		ss.mix_hash(&re.as_bytes()[..DHLEN]);
 		/* No PSK, so skipping mixKey */
-		self.ss.mix_key(&self.e.dh(&self.re.as_bytes()));
-		self.ss.mix_key(&self.e.dh(&self.rs.as_bytes()));
-		self.ss.decrypt_and_hash(in_out)?;
+		ss.mix_key(&self.e.dh(&re.as_bytes()));
+		ss.mix_key(&self.e.dh(&self.rs.as_bytes()));
+		ss.decrypt_and_hash(in_out)?;
+		self.ss = ss;
+		self.re = re;
 		Ok(())
 	}
 
-	pub(crate) fn read_message_c(&mut self, in_out: &mut [u8]) ->  Result<(Hash, CipherState, CipherState), NoiseError> {
-		self.ss.mix_key(&self.e.dh(&self.rs.as_bytes()));
-		self.ss.decrypt_and_hash(in_out)?;
-		let h: Hash = Hash::from_bytes(from_slice_hashlen(&self.ss.h.as_bytes()));
-		let (cs1, cs2) = self.ss.split();
-		self.ss.clear();
+	pub(crate) fn read_message_c(&mut self, in_out: &mut [u8]) -> Result<(Hash, CipherState, CipherState), NoiseError> {
+		let mut ss = self.ss.clone();
+		ss.mix_key(&self.e.dh(&self.rs.as_bytes()));
+		ss.decrypt_and_hash(in_out)?;
+		let h: Hash = Hash::from_bytes(from_slice_hashlen(&ss.h.as_bytes()));
+		let (cs1, cs2) = ss.split();
+		ss.clear();
+		self.ss = ss;
 		Ok((h, cs1, cs2))
 	}
 
 
+}
+
+impl Drop for HandshakeState {
+	fn drop(&mut self) {
+		self.clear();
+	}
 }

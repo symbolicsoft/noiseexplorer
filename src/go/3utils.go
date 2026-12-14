@@ -11,7 +11,10 @@ func isEmptyKey(k [32]byte) bool {
 }
 
 func validatePublicKey(k []byte) bool {
-	forbiddenCurveValues := [12][]byte{
+	if len(k) != 32 {
+		return false
+	}
+	forbiddenCurveValues := [12][32]byte{
 		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{224, 235, 122, 124, 59, 65, 184, 174, 22, 86, 227, 250, 241, 159, 196, 106, 218, 9, 141, 235, 156, 50, 177, 253, 134, 98, 5, 22, 95, 73, 184, 0},
@@ -26,12 +29,18 @@ func validatePublicKey(k []byte) bool {
 		{219, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255},
 	}
 
-	for _, testValue := range forbiddenCurveValues {
-		if subtle.ConstantTimeCompare(k[:], testValue[:]) == 1 {
-			return false
+	var masked [32]byte
+	copy(masked[:], k)
+	masked[31] &= 0x7f
+
+	invalid := 0
+	for i, testValue := range forbiddenCurveValues {
+		invalid |= subtle.ConstantTimeCompare(k, testValue[:])
+		if i < 7 {
+			invalid |= subtle.ConstantTimeCompare(masked[:], testValue[:])
 		}
 	}
-	return true
+	return invalid == 0
 }
 
 func zeroizeKey(k *[32]byte) {

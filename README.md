@@ -18,7 +18,7 @@ Noise Explorer can also render results from the ProVerif output into an elegant 
 
 ```
 $> node noiseExplorer --help
-Noise Explorer version 0.3 (specification revision 34)
+Noise Explorer version 1.0.7 (specification revision 34)
 Noise Explorer has three individual modes: generation, rendering and web interface.
 
 Generation:
@@ -42,9 +42,9 @@ Help:
 
 ### Requirements
 1. [Node](https://nodejs.org) is required for running Noise Explorer locally.
-2. [ProVerif](http://prosecco.gforge.inria.fr/personal/bblanche/proverif/) is required for verifying generated models.
-2. [Go](https://golang.org) and [Rust](https://www.rust-lang.org) are required for running generated implementations.
-3. [Google Chrome](https://chrome.google.com) is required for testing Wasm implementations.
+2. [ProVerif](https://bblanche.gitlabpages.inria.fr/proverif/) is required for verifying generated models.
+3. [Go](https://go.dev) and [Rust](https://www.rust-lang.org) are required for running generated implementations.
+4. [Google Chrome](https://chrome.google.com) is required for testing Wasm implementations.
 
 ### Preparation
 1. `cd src`
@@ -58,10 +58,10 @@ Help:
 To quickly translate all Noise handshake patterns in the `patterns` folder to ProVerif models, simply run `make models` after completing the steps outlined in the Preparation section of this document. The models will be available in the `models` folder.
 
 ### Implementation Generation
-To quickly translate all Noise handshake patterns in the `patterns` folder to Go, Rust and Wasm implementations, simply run `make implementations` after completing the steps outlined in the Preparation section of this document. The software will be available in the `implementations` folder. Note that the implementations found under `implementations/wasm` and the ones found under `implementations/rust` use different cryptographic libraries for compatibility purposes.
+To quickly translate all Noise handshake patterns in the `patterns` folder to Go, Rust and Wasm implementations, simply run `make implementations` after completing the steps outlined in the Preparation section of this document. The software will be available in the `implementations` folder. Note that the implementations found under `implementations/wasm` and the ones found under `implementations/rs` use different cryptographic libraries for compatibility purposes.
 
 ### WebAssembly Binaries
-Wasm binaries and relevant helper files are found under `implementations/wasm/*/pkg`. To re-compile the Wasm binaries run `make wasm` after generating implementations using `make implementations`. 
+To compile Wasm binaries and relevant helper files (written under `implementations/wasm/*/pkg`), run `make wasm` after generating implementations using `make implementations`.
 
 ### Implementation Testing
 Running `make tests` will verify these implementations against test vectors obtained from [Cacophony](https://github.com/centromere/cacophony), a Haskell implementation of the Noise Protocol Framework.

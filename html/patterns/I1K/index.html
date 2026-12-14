@@ -3,11 +3,12 @@
 
 <head>
 	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Noise Explorer: I1K</title>
 	<meta name="keywords" content="noise protocol, protocol verification, formal verification, noise protocol framework, symbolic verification" />
 	<meta name="description" content="Noise Explorer is an online engine for reasoning about Noise Protocol Framework Handshake Patterns. Noise Explorer allows you to design and validate Noise Handshake Patterns, to generate cryptographic models for formal verification and to explore a compendium of formal verification results for the most popular and relevant Noise Handshake Patterns in use today." />
 	<link rel="image_src" href="https://noiseexplorer.com/res/img/logo.svg" />
-	<link rel="icon" type="image/png" href="../../res/img/logo.svg" />
+	<link rel="icon" type="image/svg+xml" href="../../res/img/logo.svg" />
 	<link href="../../res/css/style.css" rel="stylesheet" />
 	<link href="../../res/css/fonts.css" rel="stylesheet" />
 	<script src="../../res/js/parser/noiseParser.js"></script>
@@ -20,11 +21,11 @@
 	<script src="../../res/js/noiseWebIde.js"></script>
 	<script>
 	window.addEventListener('load', () => {
-		pvGen(['I1K:','  <- s','  ...','  -> e, es, s','  <- e, ee','  -> se','  <-','  ->'].join('\n'), 'active', 'pvActiveLink', false);
-		pvGen(['I1K:','  <- s','  ...','  -> e, es, s','  <- e, ee','  -> se','  <-','  ->'].join('\n'), 'passive', 'pvPassiveLink', false);
-		goGen(['I1K:','  <- s','  ...','  -> e, es, s','  <- e, ee','  -> se','  <-','  ->'].join('\n'), 'goLink', false);
-		rsGen(['I1K:','  <- s','  ...','  -> e, es, s','  <- e, ee','  -> se','  <-','  ->'].join('\n'), 'rsLink', false);
-		wasmGen(['I1K:','  <- s','  ...','  -> e, es, s','  <- e, ee','  -> se','  <-','  ->'].join('\n'), 'wasmLink', false);
+		pvGen(["I1K:","  <- s","  ...","  -> e, es, s","  <- e, ee","  -> se","  <-","  ->"].join('\n'), 'active', 'pvActiveLink', false);
+		pvGen(["I1K:","  <- s","  ...","  -> e, es, s","  <- e, ee","  -> se","  <-","  ->"].join('\n'), 'passive', 'pvPassiveLink', false);
+		goGen(["I1K:","  <- s","  ...","  -> e, es, s","  <- e, ee","  -> se","  <-","  ->"].join('\n'), 'goLink', false);
+		rsGen(["I1K:","  <- s","  ...","  -> e, es, s","  <- e, ee","  -> se","  <-","  ->"].join('\n'), 'rsLink', false);
+		wasmGen(["I1K:","  <- s","  ...","  -> e, es, s","  <- e, ee","  -> se","  <-","  ->"].join('\n'), 'wasmLink', false);
 	});
 	</script>
 </head>
@@ -43,45 +44,45 @@
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
-	<div class="results" style="height: 1270px;">
+	<div class="results">
 		<div class="arrowsFrame">
 			<h1 id="patternName">I1K</h1>
-			<div class="arrows" style="height: 1270px;">
-				<svg id="patternArrows" style="height: 1270px;">
-					<line x2="248" y1="30" y2="30"></line>
-					<polyline  points="10 20 1 30 10 40"></polyline>
-					<text class="tokens" x="120" y="22">s</text>
+			<div class="arrows">
+				<svg id="patternArrows" viewBox="0 0 252 1025">
+					<line x1="3" x2="250" y1="30" y2="30"></line>
+					<polyline points="14 20 3 30 14 40"></polyline>
+					<text class="tokens" x="126" y="20">s</text>
 
-				<text class="ellipsis" x="120" y="190">...</text>
-<line data-seclevel="2" x1="1" x2="248" y1="350" y2="350"></line>
-					<polyline data-seclevel="2" points="237 340 248 350 237 360"></polyline>
+				<text class="ellipsis" x="126" y="190">...</text>
+<line data-seclevel="2" x1="2" x2="249" y1="350" y2="350"></line>
+					<polyline data-seclevel="2" points="238 340 249 350 238 360"></polyline>
 					<circle data-seclevel="0" cx="17" cy="350" r="15"></circle>
-					<text class="msg" x="16" y="355">a</text>
-					<text class="tokens" x="120" y="342">e, es, s</text>
-<line data-seclevel="1" x1="2" x2="250" y1="510" y2="510"></line>
-					<polyline data-seclevel="1" points="12 500 2 510 12 520"></polyline>
-					<circle data-seclevel="4" cx="234" cy="510" r="15"></circle>
-					<text class="msg" x="233" y="515">b</text>
-					<text class="tokens" x="120" y="502">e, ee</text>
-<line data-seclevel="5" x1="1" x2="248" y1="670" y2="670"></line>
-					<polyline data-seclevel="5" points="237 660 248 670 237 680"></polyline>
+					<text class="msg" x="17" y="355">a</text>
+					<text class="tokens" x="126" y="340">e, es, s</text>
+<line data-seclevel="1" x1="3" x2="250" y1="510" y2="510"></line>
+					<polyline data-seclevel="1" points="14 500 3 510 14 520"></polyline>
+					<circle data-seclevel="4" cx="235" cy="510" r="15"></circle>
+					<text class="msg" x="235" y="515">b</text>
+					<text class="tokens" x="126" y="500">e, ee</text>
+<line data-seclevel="5" x1="2" x2="249" y1="670" y2="670"></line>
+					<polyline data-seclevel="5" points="238 660 249 670 238 680"></polyline>
 					<circle data-seclevel="4" cx="17" cy="670" r="15"></circle>
-					<text class="msg" x="16" y="675">c</text>
-					<text class="tokens" x="120" y="662">se</text>
-<line data-seclevel="5" x1="2" x2="250" y1="830" y2="830"></line>
-					<polyline data-seclevel="5" points="12 820 2 830 12 840"></polyline>
-					<circle data-seclevel="4" cx="234" cy="830" r="15"></circle>
-					<text class="msg" x="233" y="835">d</text>
-					<text class="tokens" x="120" y="822"></text>
-<line data-seclevel="5" x1="1" x2="248" y1="990" y2="990"></line>
-					<polyline data-seclevel="5" points="237 980 248 990 237 1000"></polyline>
+					<text class="msg" x="17" y="675">c</text>
+					<text class="tokens" x="126" y="660">se</text>
+<line data-seclevel="5" x1="3" x2="250" y1="830" y2="830"></line>
+					<polyline data-seclevel="5" points="14 820 3 830 14 840"></polyline>
+					<circle data-seclevel="4" cx="235" cy="830" r="15"></circle>
+					<text class="msg" x="235" y="835">d</text>
+					<text class="tokens" x="126" y="820"></text>
+<line data-seclevel="5" x1="2" x2="249" y1="990" y2="990"></line>
+					<polyline data-seclevel="5" points="238 980 249 990 238 1000"></polyline>
 					<circle data-seclevel="4" cx="17" cy="990" r="15"></circle>
-					<text class="msg" x="16" y="995">e</text>
-					<text class="tokens" x="120" y="982"></text>
+					<text class="msg" x="17" y="995">e</text>
+					<text class="tokens" x="126" y="980"></text>
 				</svg>
 			</div>
 		</div>
-		<div class="resultsExplanation" style="height: 1270px;">
+		<div class="resultsExplanation">
 			<h2>Handshake Pattern Analysis</h2>
 			<p>The responder is initialized with a pre-shared long-term static key, which is assumed to be pre-authenticated out of band by the initiator.</p> 
 			
@@ -101,7 +102,7 @@
 			<h3>Message E <a href="/patterns/I1K/E.html" class="detailedAnalysis">show detailed analysis</a></h3>
 			<p>Message E, sent by the initiator, benefits from <em>sender and receiver authentication</em> and is <em>resistant to Key Compromise Impersonation</em>. Assuming the corresponding private keys are secure, this authentication cannot be forged. Message contents benefit from <em>message secrecy</em> and <em>strong forward secrecy</em>: if the ephemeral private keys are secure and the responder is not being actively impersonated by an active attacker, message contents cannot be decrypted.  <span class="resultNums">4,5</span></p>
 			<h3>Generate Cryptographic Models for Formal Verification</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="pvActiveLink">
 					Get Model
 					<span class="modelType">active attacker</span>
@@ -112,7 +113,7 @@
 				</a>
 			</p>
 			<h3>Generate Secure Protocol Implementation Code</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="goLink">
 					Get Implementation
 					<span class="modelType">written in go</span>
@@ -123,7 +124,7 @@
 				</a>
 			</p>
 			<h3>Generate Rust Implementation Code for WebAssembly Builds</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="wasmLink">
 					Get Implementation
 					<span class="modelType">written for wasm</span>
@@ -133,8 +134,8 @@
 	</div>
 	<div class="footer">
 		<span class="about">about</span>
-		<span>Noise Explorer</span>
-		<span style="float:right"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerTitle">Noise Explorer</span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
 	</div>
 </body>
 

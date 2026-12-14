@@ -1,5 +1,7 @@
 #!/bin/bash
-cd ../../models
+set -e
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR/../../../models"
 
 echo "K"
 proverif K.noise.active.pv > ../results/K.noise.active.txt
@@ -36,4 +38,3 @@ proverif K1X1.noise.active.pv > ../results/K1X1.noise.active.txt
 proverif K1X1.noise.passive.pv > ../results/K1X1.noise.passive.txt
 date
 
-cd ../src/util

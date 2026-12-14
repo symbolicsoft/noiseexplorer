@@ -17,30 +17,36 @@ func setNonce(cs *cipherstate, newNonce uint64) *cipherstate {
 }
 
 func encryptWithAd(cs *cipherstate, ad []byte, plaintext []byte) (*cipherstate, []byte, error) {
-	var err error
+	if !hasKey(cs) {
+		return cs, []byte{}, errors.New("encryptWithAd: empty key")
+	}
 	if cs.n == math.MaxUint64 {
-		err = errors.New("encryptWithAd: maximum nonce size reached")
-		return cs, []byte{}, err
+		return cs, []byte{}, errors.New("encryptWithAd: maximum nonce size reached")
 	}
 	e := encrypt(cs.k, cs.n, ad, plaintext)
 	cs = setNonce(cs, incrementNonce(cs.n))
-	return cs, e, err
+	return cs, e, nil
 }
 
 func decryptWithAd(cs *cipherstate, ad []byte, ciphertext []byte) (*cipherstate, []byte, bool, error) {
-	var err error
+	if !hasKey(cs) {
+		return cs, []byte{}, false, errors.New("decryptWithAd: empty key")
+	}
 	if cs.n == math.MaxUint64 {
-		err = errors.New("decryptWithAd: maximum nonce size reached")
-		return cs, []byte{}, false, err
+		return cs, []byte{}, false, errors.New("decryptWithAd: maximum nonce size reached")
 	}
-	valid, ad, plaintext := decrypt(cs.k, cs.n, ad, ciphertext)
-	if valid {
-		cs = setNonce(cs, incrementNonce(cs.n))
+	valid, _, plaintext := decrypt(cs.k, cs.n, ad, ciphertext)
+	if !valid {
+		return cs, []byte{}, false, errors.New("decryptWithAd: authentication failed")
 	}
-	return cs, plaintext, valid, err
+	cs = setNonce(cs, incrementNonce(cs.n))
+	return cs, plaintext, true, nil
 }
 
 func reKey(cs *cipherstate) *cipherstate {
+	if !hasKey(cs) {
+		return cs
+	}
 	e := encrypt(cs.k, math.MaxUint64, []byte{}, emptyKey[:])
 	copy(cs.k[:], e)
 	return cs
@@ -59,6 +65,8 @@ func mixKey(ss *symmetricstate, ikm [32]byte) *symmetricstate {
 	ck, tempK, _ := getHkdf(ss.ck, ikm[:])
 	ss.cs = initializeKey(tempK)
 	ss.ck = ck
+	zeroizeKey(&tempK)
+	zeroizeKey(&ck)
 	return ss
 }
 
@@ -68,11 +76,13 @@ func mixHash(ss *symmetricstate, data []byte) *symmetricstate {
 }
 
 func mixKeyAndHash(ss *symmetricstate, ikm [32]byte) *symmetricstate {
-	var tempH [32]byte
-	var tempK [32]byte
-	ss.ck, tempH, tempK = getHkdf(ss.ck, ikm[:])
+	ck, tempH, tempK := getHkdf(ss.ck, ikm[:])
+	ss.ck = ck
 	ss = mixHash(ss, tempH[:])
 	ss.cs = initializeKey(tempK)
+	zeroizeKey(&ck)
+	zeroizeKey(&tempH)
+	zeroizeKey(&tempK)
 	return ss
 }
 
@@ -101,7 +111,7 @@ func decryptAndHash(ss *symmetricstate, ciphertext []byte) (*symmetricstate, []b
 	var err error
 	if hasKey(&ss.cs) {
 		_, plaintext, valid, err = decryptWithAd(&ss.cs, ss.h[:], ciphertext)
-		if err != nil {
+		if err != nil || !valid {
 			return ss, []byte{}, false, err
 		}
 	} else {
@@ -115,6 +125,8 @@ func split(ss *symmetricstate) (cipherstate, cipherstate) {
 	tempK1, tempK2, _ := getHkdf(ss.ck, []byte{})
 	cs1 := initializeKey(tempK1)
 	cs2 := initializeKey(tempK2)
+	zeroizeKey(&tempK1)
+	zeroizeKey(&tempK2)
 	return cs1, cs2
 }
 

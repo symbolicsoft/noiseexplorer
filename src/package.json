@@ -1,5 +1,5 @@
 {
-	"name": "NoiseExplorer",
+	"name": "noiseexplorer",
 	"version": "1.0.7",
 	"description": "Noise Pattern Formal Verification Model Generator.",
 	"author": "Symbolic Software",
@@ -8,7 +8,7 @@
 	"license": "GPL-3.0",
 	"dependencies": {
 		"conventional-commits-parser": "^3.2.4",
-		"minimist": "latest",
+		"minimist": "^1.2.8",
 		"pegjs": "^0.10.0"
 	}
 }

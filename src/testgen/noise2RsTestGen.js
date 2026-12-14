@@ -2,41 +2,34 @@ const NOISE2RSTESTGEN = {
 	generate: () => {}
 };
 
-const firstCanEncryptMessage = (json) => {
-	let r = -1;
+const finalKeyExchangeMessage = (json) => {
+	let r = 0;
 	for (let i = 0; i < json.messages.length; i++) {
-		if (
-			(json.messages[i].tokens.indexOf('ee') >= 0) ||
-			(json.messages[i].tokens.indexOf('es') >= 0) ||
-			(json.messages[i].tokens.indexOf('se') >= 0) ||
-			(json.messages[i].tokens.indexOf('ss') >= 0) ||
-			(json.messages[i].tokens.indexOf('psk') >= 0)
-		) {
-			r = i;
-			break;
-		}
-		if (
-			(json.messages[i].tokens.indexOf('e') >= 0) &&
-			(json.messages[i].tokens.indexOf('psk') >= 0)
-		) {
+		let b = (i < 1) || (json.messages[i - 1].tokens.length > 0);
+		let a = (i === json.messages.length - 1) || (json.messages[i + 1].tokens.length === 0);
+		let c = json.messages[i].tokens.length > 0;
+		if (a && b && c) {
 			r = i;
 			break;
 		}
 	}
 	return r;
-}
+};
 
 const gen = (
 	json, protocolName,
 	initPrologue, initStaticSk, initEphemeralPk, initRemoteStaticPk,
 	respRemoteStaticPk, respStaticSk, respEphemeralPk,
-	psk, messages
+	psk, handshakeHash, messages
 ) => {
 	let abc = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+	let isOneWay = (json.messages.length === 1);
+	let hasPsk = psk.length > 0;
+	let finalKex = finalKeyExchangeMessage(json);
 	let rsTestCode = [];
 	let initInit = `\n\tlet mut initiator_session: NoiseSession = NoiseSession::init_session(true, &prologue[..], initiator_static_kp`;
 	let initResp = `let mut responder_session: NoiseSession = NoiseSession::init_session(false, &prologue[..], responder_static_kp`;
-	let eph = [``, ``];
+	let eph = ['', ''];
 	if (initEphemeralPk.length > 0) {
 		eph[0] = [
 			`let initiator_ephemeral_private = PrivateKey::from_str("${initEphemeralPk}").unwrap();`,
@@ -52,12 +45,12 @@ const gen = (
 		].join(`\n\t`);
 	}
 	rsTestCode.push(`prologue = decode_str("${initPrologue}");`);
-	if (initStaticSk.length == 0) {
+	if (initStaticSk.length === 0) {
 		rsTestCode.push(`let initiator_static_private = PrivateKey::from_str("0000000000000000000000000000000000000000000000000000000000000001").unwrap();`);
 	} else {
 		rsTestCode.push(`let initiator_static_private = PrivateKey::from_str("${initStaticSk}").unwrap();`);
 	}
-	if (respStaticSk.length == 0) {
+	if (respStaticSk.length === 0) {
 		rsTestCode.push(`let responder_static_private = PrivateKey::from_str("0000000000000000000000000000000000000000000000000000000000000001").unwrap();`);
 	} else {
 		rsTestCode.push(`let responder_static_private = PrivateKey::from_str("${respStaticSk}").unwrap();`);
@@ -72,14 +65,13 @@ const gen = (
 		if (respRemoteStaticPk) {
 			rsTestCode.push(`let initiator_static_public_key = initiator_static_private.generate_public_key().unwrap();`);
 			initResp = `${initResp}, Some(initiator_static_public_key)`;
-		}
-		else {
+		} else {
 			initResp = `${initResp}, None`;
 		}
 	}
 	rsTestCode.push(`let initiator_static_kp = Keypair::from_private_key(initiator_static_private).unwrap();`);
 	rsTestCode.push(`let responder_static_kp = Keypair::from_private_key(responder_static_private).unwrap();`);
-	if (psk.length > 0) {
+	if (hasPsk) {
 		rsTestCode.push(`let psk = Psk::from_str("${psk}").unwrap();`);
 		initInit = `${initInit}, psk.clone());`;
 		initResp = `${initResp}, psk);`;
@@ -91,67 +83,90 @@ const gen = (
 		`${initInit}`,
 		`${initResp}`
 	].join('\n\t'));
-	rsTestCode.push(eph[0]);
-	rsTestCode.push(eph[1]);
+	if (eph[0].length > 0) {
+		rsTestCode.push(eph[0]);
+	}
+	if (eph[1].length > 0) {
+		rsTestCode.push(eph[1]);
+	}
 
+	let hasKey = hasPsk && json.preMessages.some((pm) => /e/.test(pm.tokens));
 	for (let i = 0; i < 6; i++) {
 		let messageLength = 0;
-		let spsk = psk.length> 0 ? true : false;
-		let send = (i % 2 === 0) ? 'initiator' : 'responder';
-		let recv = (i % 2 === 0) ? 'responder' : 'initiator';
-		if (i < json.messages.length) {
-			json.messages[i].tokens.forEach(token => {
-				if (token == 'e' || token == 's') {
-					if ((token == 's') && ((firstCanEncryptMessage(json) >= 0) && (firstCanEncryptMessage(json) <= i) || spsk )) {
-						rsTestCode.push(`message${abc[i]}.extend_from_slice(&[0u8; DHLEN+MAC_LENGTH][..]);`);
+		let send = (isOneWay || i % 2 === 0) ? 'initiator' : 'responder';
+		let recv = (isOneWay || i % 2 === 0) ? 'responder' : 'initiator';
+		if (i <= finalKex && i < json.messages.length) {
+			json.messages[i].tokens.forEach((token) => {
+				if (token === 'e') {
+					rsTestCode.push(`message${abc[i]}.extend_from_slice(&[0u8; DHLEN][..]);`);
+					messageLength += 32;
+					if (hasPsk) {
+						hasKey = true;
+					}
+				} else if (token === 's') {
+					if (hasKey) {
+						rsTestCode.push(`message${abc[i]}.extend_from_slice(&[0u8; DHLEN + MAC_LENGTH][..]);`);
 						messageLength += 48;
-						spsk=false;
-					} 
-					else {
+					} else {
 						rsTestCode.push(`message${abc[i]}.extend_from_slice(&[0u8; DHLEN][..]);`);
 						messageLength += 32;
 					}
+				} else if (token === 'ee' || token === 'es' || token === 'se' || token === 'ss' || token === 'psk') {
+					hasKey = true;
 				}
 			});
 		}
-		if (firstCanEncryptMessage(json) <= i || (psk.length > 0) ) {
-		rsTestCode.push([
-			`message${abc[i]}.append(&mut decode_str("${messages[i].payload}"));`,
-			`message${abc[i]}.extend_from_slice(&[0u8; MAC_LENGTH][..]);`,
-			`let t${abc[i]}: Vec<u8> = decode_str("${messages[i].ciphertext}");`,
-			`// message${abc[i]} length is ${16+messageLength} + payload length,`,
-			`// payload starts at index ${messageLength}`,
-
-		].join(`\n\t`));
-	}
-		else {
-		rsTestCode.push([
-			`message${abc[i]}.append(&mut decode_str("${messages[i].payload}"));`,
-			`let t${abc[i]}: Vec<u8> = decode_str("${messages[i].ciphertext}");`,
-			`// message${abc[i]} length is ${messageLength} + payload length,`,
-			`// payload starts at index ${messageLength}`,
-
-		].join(`\n\t`));
-	}
-
-
+		let payloadEncrypted = hasKey || i > finalKex;
+		rsTestCode.push(`let payload${abc[i]}: Vec<u8> = decode_str("${messages[i].payload}");`);
+		rsTestCode.push(`message${abc[i]}.extend_from_slice(&payload${abc[i]}[..]);`);
+		if (payloadEncrypted) {
+			rsTestCode.push([
+				`message${abc[i]}.extend_from_slice(&[0u8; MAC_LENGTH][..]);`,
+				`let t${abc[i]}: Vec<u8> = decode_str("${messages[i].ciphertext}");`,
+				`// message${abc[i]} length is ${16 + messageLength} + payload length,`,
+				`// payload starts at index ${messageLength}`
+			].join(`\n\t`));
+		} else {
+			rsTestCode.push([
+				`let t${abc[i]}: Vec<u8> = decode_str("${messages[i].ciphertext}");`,
+				`// message${abc[i]} length is ${messageLength} + payload length,`,
+				`// payload starts at index ${messageLength}`
+			].join(`\n\t`));
+		}
+		let payloadRange = messageLength === 0 ?
+			`..payload${abc[i]}.len()` :
+			`${messageLength}..${messageLength} + payload${abc[i]}.len()`;
 		rsTestCode.push([
 			`${send}_session.send_message(&mut message${abc[i]}[..]).unwrap();`,
-			`${recv}_session.recv_message(&mut message${abc[i]}.clone()[..]).unwrap();`
+			`let mut recv${abc[i]} = message${abc[i]}.clone();`,
+			`${recv}_session.recv_message(&mut recv${abc[i]}[..]).unwrap();`,
+			`assert_eq!(&recv${abc[i]}[${payloadRange}], &payload${abc[i]}[..]);`
 		].join('\n\t'));
+		if (payloadEncrypted) {
+			rsTestCode.push(`assert_eq!(&recv${abc[i]}[recv${abc[i]}.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);`);
+		}
+		if (i === finalKex) {
+			rsTestCode.push(`assert!(initiator_session.is_transport());`);
+			rsTestCode.push(`assert!(responder_session.is_transport());`);
+			if (handshakeHash && handshakeHash.length > 0) {
+				rsTestCode.push(`assert_eq!(initiator_session.get_handshake_hash().unwrap().to_vec(), decode_str("${handshakeHash}"));`);
+				rsTestCode.push(`assert_eq!(responder_session.get_handshake_hash().unwrap().to_vec(), decode_str("${handshakeHash}"));`);
+			}
+		}
 	}
 
 	for (let i = 0; i < 6; i++) {
 		rsTestCode.push(`assert!(t${abc[i]} == message${abc[i]}, ${String.raw`"\n\n\nTest ${abc[i]}: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}"`}, t${abc[i]}, message${abc[i]});`);
 	}
 	return rsTestCode.join('\n\t');
-}
+};
 
 const assign = (json, data) => {
-	let [prologue, psk] = ['', ''];
+	let protocolName = '';
+	let [prologue, psk, handshakeHash] = ['', '', ''];
 	let [initStaticSk, initEphemeralPk, initRemoteStaticPk] = ['', '', ''];
 	let [respRemoteStaticPk, respStaticSk, respEphemeralPk] = ['', '', ''];
-	let messages = '';
+	let messages = [];
 	if (data.hasOwnProperty('protocol_name')) {
 		protocolName = data.protocol_name.split('_').slice(1).join('_');
 	}
@@ -179,33 +194,37 @@ const assign = (json, data) => {
 	if (data.hasOwnProperty('resp_ephemeral')) {
 		respEphemeralPk = data.resp_ephemeral;
 	}
+	if (data.hasOwnProperty('handshake_hash')) {
+		handshakeHash = data.handshake_hash;
+	}
 	messages = data.messages;
 	return gen(
 		json, protocolName, prologue,
 		initStaticSk, initEphemeralPk, initRemoteStaticPk,
 		respRemoteStaticPk, respStaticSk, respEphemeralPk,
-		psk, messages
+		psk, handshakeHash, messages
 	);
 };
 
 const generate = (json) => {
 	const fs = require('fs');
+	const path = require('path');
 	const testVectors = JSON.parse(
-		fs.readFileSync('../implementations/tests/cacophony.json', 'utf-8')
+		fs.readFileSync(path.join(__dirname, '../../implementations/tests/cacophony.json'), 'utf8')
 	).vectors;
 	for (let i = 0; i < testVectors.length; i++) {
 		let tempA = testVectors[i].protocol_name.split('_');
 		if (
 			tempA[1] === json.name &&
 			tempA[2] === '25519' &&
-			testVectors[i].protocol_name.split("_")[3] === 'ChaChaPoly' &&
-			testVectors[i].protocol_name.split("_")[4] == 'BLAKE2s'
+			tempA[3] === 'ChaChaPoly' &&
+			tempA[4] === 'BLAKE2s'
 		) {
-			let test = assign(json, testVectors[i]);
-			return test;
+			return assign(json, testVectors[i]);
 		}
 	}
-}
+	return null;
+};
 
 if (typeof(module) !== 'undefined') {
 	// Node

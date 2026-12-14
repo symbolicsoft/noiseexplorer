@@ -1,5 +1,7 @@
 #!/bin/bash
-cd ../../models
+set -e
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR/../../../models"
 
 echo "Npsk0"
 proverif Npsk0.noise.active.pv > ../results/Npsk0.noise.active.txt
@@ -26,4 +28,3 @@ proverif NNpsk2.noise.active.pv > ../results/NNpsk2.noise.active.txt
 proverif NNpsk2.noise.passive.pv > ../results/NNpsk2.noise.passive.txt
 date
 
-cd ../src/util

@@ -7,7 +7,7 @@ use noiseexplorer_i1k_wasm::{
 	consts::{DHLEN, MAC_LENGTH},
 	error::NoiseError,
 	noisesession::NoiseSession,
-	types::{Keypair, PrivateKey, PublicKey, Psk},
+	types::{Keypair, PrivateKey, PublicKey},
 };
 use std::str::FromStr;
 
@@ -42,50 +42,78 @@ fn noiseexplorer_test_i1k() {
 	let responder_ephemeral_kp = Keypair::from_private_key(responder_ephemeral_private).unwrap();
 	responder_session.set_ephemeral_keypair(responder_ephemeral_kp);
 	messageA.extend_from_slice(&[0u8; DHLEN][..]);
-	messageA.extend_from_slice(&[0u8; DHLEN+MAC_LENGTH][..]);
-	messageA.append(&mut decode_str("4c756477696720766f6e204d69736573"));
+	messageA.extend_from_slice(&[0u8; DHLEN + MAC_LENGTH][..]);
+	let payloadA: Vec<u8> = decode_str("4c756477696720766f6e204d69736573");
+	messageA.extend_from_slice(&payloadA[..]);
 	messageA.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tA: Vec<u8> = decode_str("ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c7944d203bb6ff07617535a8ae6edd3453496a5cdd89213abfc0d5548bf2c68caad6d9b6a063f53eb6e5736b93c69e3ac0679739ea6aca4d3dddad5d7c16a40978fbc0bd0cd4269b69233f8e054bc06bfd5b5");
 	// messageA length is 96 + payload length,
 	// payload starts at index 80
 	initiator_session.send_message(&mut messageA[..]).unwrap();
-	responder_session.recv_message(&mut messageA.clone()[..]).unwrap();
+	let mut recvA = messageA.clone();
+	responder_session.recv_message(&mut recvA[..]).unwrap();
+	assert_eq!(&recvA[80..80 + payloadA.len()], &payloadA[..]);
+	assert_eq!(&recvA[recvA.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
 	messageB.extend_from_slice(&[0u8; DHLEN][..]);
-	messageB.append(&mut decode_str("4d757272617920526f746862617264"));
+	let payloadB: Vec<u8> = decode_str("4d757272617920526f746862617264");
+	messageB.extend_from_slice(&payloadB[..]);
 	messageB.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tB: Vec<u8> = decode_str("95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f14480884350c8dd93488a51a98e5ab8f923f52558533a2e3e70ee83fcb968b28239446e");
 	// messageB length is 48 + payload length,
 	// payload starts at index 32
 	responder_session.send_message(&mut messageB[..]).unwrap();
-	initiator_session.recv_message(&mut messageB.clone()[..]).unwrap();
-	messageC.append(&mut decode_str("462e20412e20486179656b"));
+	let mut recvB = messageB.clone();
+	initiator_session.recv_message(&mut recvB[..]).unwrap();
+	assert_eq!(&recvB[32..32 + payloadB.len()], &payloadB[..]);
+	assert_eq!(&recvB[recvB.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadC: Vec<u8> = decode_str("462e20412e20486179656b");
+	messageC.extend_from_slice(&payloadC[..]);
 	messageC.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tC: Vec<u8> = decode_str("712ae62c9ad7d33bf98d5447e77ffeee4f3933a66c892b6a76d4d7");
 	// messageC length is 16 + payload length,
 	// payload starts at index 0
 	initiator_session.send_message(&mut messageC[..]).unwrap();
-	responder_session.recv_message(&mut messageC.clone()[..]).unwrap();
-	messageD.append(&mut decode_str("4361726c204d656e676572"));
+	let mut recvC = messageC.clone();
+	responder_session.recv_message(&mut recvC[..]).unwrap();
+	assert_eq!(&recvC[..payloadC.len()], &payloadC[..]);
+	assert_eq!(&recvC[recvC.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	assert!(initiator_session.is_transport());
+	assert!(responder_session.is_transport());
+	assert_eq!(initiator_session.get_handshake_hash().unwrap().to_vec(), decode_str("0e7fc3094c8d8ed5a6698f569f3a82ac0d44c46ad4d5674eb8406c7c3a7594d3"));
+	assert_eq!(responder_session.get_handshake_hash().unwrap().to_vec(), decode_str("0e7fc3094c8d8ed5a6698f569f3a82ac0d44c46ad4d5674eb8406c7c3a7594d3"));
+	let payloadD: Vec<u8> = decode_str("4361726c204d656e676572");
+	messageD.extend_from_slice(&payloadD[..]);
 	messageD.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tD: Vec<u8> = decode_str("510867587e50c01439f6df4201db76355cb2ea0a46398f64f55a7a");
 	// messageD length is 16 + payload length,
 	// payload starts at index 0
 	responder_session.send_message(&mut messageD[..]).unwrap();
-	initiator_session.recv_message(&mut messageD.clone()[..]).unwrap();
-	messageE.append(&mut decode_str("4a65616e2d426170746973746520536179"));
+	let mut recvD = messageD.clone();
+	initiator_session.recv_message(&mut recvD[..]).unwrap();
+	assert_eq!(&recvD[..payloadD.len()], &payloadD[..]);
+	assert_eq!(&recvD[recvD.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadE: Vec<u8> = decode_str("4a65616e2d426170746973746520536179");
+	messageE.extend_from_slice(&payloadE[..]);
 	messageE.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tE: Vec<u8> = decode_str("e96974beb8b4959ef468fc4380539d132a88e775ff70cac15dbcfba6de80e71405");
 	// messageE length is 16 + payload length,
 	// payload starts at index 0
 	initiator_session.send_message(&mut messageE[..]).unwrap();
-	responder_session.recv_message(&mut messageE.clone()[..]).unwrap();
-	messageF.append(&mut decode_str("457567656e2042f6686d20766f6e2042617765726b"));
+	let mut recvE = messageE.clone();
+	responder_session.recv_message(&mut recvE[..]).unwrap();
+	assert_eq!(&recvE[..payloadE.len()], &payloadE[..]);
+	assert_eq!(&recvE[recvE.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadF: Vec<u8> = decode_str("457567656e2042f6686d20766f6e2042617765726b");
+	messageF.extend_from_slice(&payloadF[..]);
 	messageF.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tF: Vec<u8> = decode_str("3e0da42459f5204cca1b89a7b616a849611a36882902c7de7a9a78ef01da8b644c80ed0f37");
 	// messageF length is 16 + payload length,
 	// payload starts at index 0
 	responder_session.send_message(&mut messageF[..]).unwrap();
-	initiator_session.recv_message(&mut messageF.clone()[..]).unwrap();
+	let mut recvF = messageF.clone();
+	initiator_session.recv_message(&mut recvF[..]).unwrap();
+	assert_eq!(&recvF[..payloadF.len()], &payloadF[..]);
+	assert_eq!(&recvF[recvF.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
 	assert!(tA == messageA, "\n\n\nTest A: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tA, messageA);
 	assert!(tB == messageB, "\n\n\nTest B: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tB, messageB);
 	assert!(tC == messageC, "\n\n\nTest C: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tC, messageC);

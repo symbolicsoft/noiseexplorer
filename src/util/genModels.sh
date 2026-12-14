@@ -1,10 +1,11 @@
 #!/bin/bash
+set -e
 echo "[NoiseExplorer] Generating models..."
-cd ..
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR/.."
 for pattern in ../patterns/*.noise; do
-	node noiseExplorer \
-		--generate=pv --pattern=$pattern --attacker=active
-	node noiseExplorer \
-		--generate=pv --pattern=$pattern --attacker=passive
+	node noiseExplorer.js \
+		--generate=pv --pattern="$pattern" --attacker=active
+	node noiseExplorer.js \
+		--generate=pv --pattern="$pattern" --attacker=passive
 done
-cd util

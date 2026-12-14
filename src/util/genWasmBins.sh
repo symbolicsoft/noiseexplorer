@@ -1,10 +1,15 @@
 #!/bin/bash
+set -e
 echo "[NoiseExplorer] Compiling WASM Binaries..."
-
-cd ../../implementations/wasm
-for pattern in ./*; do
-	cd $pattern
-	wasm-pack build --target web --release --scope noiseexplorer_$pattern
-	rm pkg/.gitignore
-	cd ..
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR/../../implementations/wasm"
+for pattern in ./*/; do
+	[ -f "$pattern/Cargo.toml" ] || continue
+	name="$(basename "$pattern")"
+	lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+	(
+		cd "$pattern"
+		wasm-pack build --target web --release --scope "noiseexplorer_${lower}"
+		rm -f pkg/.gitignore
+	)
 done

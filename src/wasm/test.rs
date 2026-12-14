@@ -7,7 +7,7 @@ use noiseexplorer_$NOISE2WASM_N$_wasm::{
 	consts::{DHLEN, MAC_LENGTH},
 	error::NoiseError,
 	noisesession::NoiseSession,
-	types::{Keypair, PrivateKey, PublicKey, Psk},
+	types::{Keypair, PrivateKey, PublicKey$NOISE2WASM_S$},
 };
 use std::str::FromStr;
 

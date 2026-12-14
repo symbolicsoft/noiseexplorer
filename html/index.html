@@ -3,11 +3,12 @@
 
 <head>
 	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Noise Explorer</title>
 	<meta name="keywords" content="noise protocol, protocol verification, formal verification, noise protocol framework, symbolic verification" />
 	<meta name="description" content="Noise Explorer is an online engine for reasoning about Noise Protocol Framework Handshake Patterns. Noise Explorer allows you to design and validate Noise Handshake Patterns, to generate cryptographic models for formal verification and to explore a compendium of formal verification results for the most popular and relevant Noise Handshake Patterns in use today." />
 	<link rel="image_src" href="https://noiseexplorer.com/res/img/logo.svg" />
-	<link rel="icon" type="image/png" href="res/img/logo.svg" />
+	<link rel="icon" type="image/svg+xml" href="res/img/logo.svg" />
 	<link href="res/css/style.css" rel="stylesheet" />
 	<link href="res/css/fonts.css" rel="stylesheet" />
 	<script src="res/js/parser/noiseParser.js"></script>
@@ -20,29 +21,40 @@
 	<script src="res/js/noiseWebIde.js"></script>
 	<script>
 		window.addEventListener('load', () => {
-			processPatternInput($('patternInput').value);
-			$('patternInput').addEventListener('input', (event) => {
+			$('patternInput').addEventListener('input', () => {
 				processPatternInput($('patternInput').value);
 			});
 			$('patternInput').addEventListener('keyup', (event) => {
 				processPatternKeyUp(event.key);
 			});
 			$('pvActiveLink').addEventListener('click', (event) => {
-				pvGen($('patternInput').value, 'active', 'pvActiveLink', true);
+				if (!pvGen($('patternInput').value, 'active', 'pvActiveLink', true)) {
+					event.preventDefault();
+				}
 			});
 			$('pvPassiveLink').addEventListener('click', (event) => {
-				pvGen($('patternInput').value, 'passive', 'pvPassiveLink', true);
+				if (!pvGen($('patternInput').value, 'passive', 'pvPassiveLink', true)) {
+					event.preventDefault();
+				}
 			});
 			$('goLink').addEventListener('click', (event) => {
-				goGen($('patternInput').value, 'goLink', true);
+				if (!goGen($('patternInput').value, 'goLink', true)) {
+					event.preventDefault();
+				}
 			});
 			$('rsLink').addEventListener('click', (event) => {
-				rsGen($('patternInput').value, 'rsLink', true);
+				if (!rsGen($('patternInput').value, 'rsLink', true)) {
+					event.preventDefault();
+				}
 			});
 			$('wasmLink').addEventListener('click', (event) => {
-				wasmGen($('patternInput').value, 'wasmLink', true);
+				if (!wasmGen($('patternInput').value, 'wasmLink', true)) {
+					event.preventDefault();
+				}
 			});
-			$('patternInput').focus();
+			if (window.innerWidth > 820) {
+				$('patternInput').focus();
+			}
 			processPatternInput($('patternInput').value);
 		});
 	</script>
@@ -62,39 +74,37 @@
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
-	<div class="results" style="height: 870px;">
+	<div class="results">
 		<div class="arrowsFrame">
 			<h1 id="patternName">IKpsk2</h1>
-			<div class="arrows" style="height: 870px;">
-				<svg id="patternArrows" class="noColor" style="height: 870px;"></svg>
+			<div class="arrows">
+				<svg id="patternArrows" class="noColor" viewBox="0 0 252 865"></svg>
 			</div>
 		</div>
-		<div class="resultsExplanation" style="height: 870px;">
+		<div class="resultsExplanation">
 			<h2>Design and Explore Noise Handshake Patterns</h2>
 			<p>
-				Noise Explorer is an online engine for reasoning about <a href="http://noiseprotocol.org/" target="_blank">Noise Protocol Framework</a> (revision 34) Handshake Patterns. Noise Explorer allows you to:
+				Noise Explorer is an online engine for reasoning about <a href="https://noiseprotocol.org/" target="_blank">Noise Protocol Framework</a> (revision 34) Handshake Patterns. Noise Explorer allows you to:
 			</p>
 			<ul>
 				<li><strong>Design Noise Handshake Patterns.</strong> Obtain validity checks that verify if your design conforms to the specification.</li>
-				<li><strong>Generate Formal Verification Models.</strong> Instantly generate full symbolic models in the applied pi calculus for any Noise Handshake Pattern that you enter. Using <a href="http://prosecco.gforge.inria.fr/personal/bblanche/proverif/" target="_blank">ProVerif</a>, these models can be analyzed against passive and active attackers with malicious principals. The model's top-level process and sophisticated queries are specifically generated to be relevant to your Noise Handshake Pattern, including tests for strong vs. weak forward secrecy and resistance to key compromise impersonation.
+				<li><strong>Generate Formal Verification Models.</strong> Instantly generate full symbolic models in the applied pi calculus for any Noise Handshake Pattern that you enter. Using <a href="https://bblanche.gitlabpages.inria.fr/proverif/" target="_blank">ProVerif</a>, these models can be analyzed against passive and active attackers with malicious principals. The model's top-level process and sophisticated queries are specifically generated to be relevant to your Noise Handshake Pattern, including tests for strong vs. weak forward secrecy and resistance to key compromise impersonation.</li>
 				<li><strong>Explore a Compendium of Formal Verification Results.</strong> Since formal verification for complex Noise Handshake Patterns can take time and require fast CPU hardware, Noise Explorer comes with a compendium detailing the full results of all Noise Handshake Patterns described in the original specification. These results are presented with a security model that is even more comprehensive than the original specification, since it includes the participation of a malicious principal.</li>
-				<li><strong>Generate Secure Software Implementations.</strong> Noise Explorer can automatically generate a secure implementation of your chosen Noise Handshake Pattern design, written in <a href="https://golang.org" target="_blank">Go</a> or <a href="https://www.rust-lang.org" target="_blank">Rust</a>.</li>
+				<li><strong>Generate Secure Software Implementations.</strong> Noise Explorer can automatically generate a secure implementation of your chosen Noise Handshake Pattern design, written in <a href="https://go.dev" target="_blank">Go</a>, <a href="https://www.rust-lang.org" target="_blank">Rust</a>, or <a href="https://webassembly.org" target="_blank">WebAssembly</a>.</li>
 			</ul>
 			<h3>Design your Noise Handshake Pattern</h3>
 			<div class="patternEditor">
-				<textarea id="patternInput" spellcheck="false">
-IKpsk2:
+				<textarea id="patternInput" spellcheck="false">IKpsk2:
   &lt;- s
   ...
   -&gt; e, es, s, ss
   &lt;- e, ee, se, psk
   -&gt;
-  &lt;-
-				</textarea>
+  &lt;-</textarea>
 				<div id="patternInputParseStatus"></div>
 			</div>
 			<h3>Generate Cryptographic Models for Formal Verification</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="pvActiveLink">
 					Get Model
 					<span class="modelType">active attacker</span>
@@ -105,7 +115,7 @@ IKpsk2:
 				</a>
 			</p>
 			<h3>Generate Secure Protocol Implementation Code</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="goLink">
 					Get Implementation
 					<span class="modelType">written in go</span>
@@ -116,7 +126,7 @@ IKpsk2:
 				</a>
 			</p>
 			<h3>Generate Rust Implementation Code for WebAssembly Builds</h3>
-			<p>
+			<p class="downloadGroup">
 				<a href="#" id="wasmLink">
 					Get Implementation
 					<span class="modelType">written for wasm</span>
@@ -126,8 +136,8 @@ IKpsk2:
 	</div>
 	<div class="footer">
 		<span class="about">about</span>
-		<span>Noise Explorer</span>
-		<span style="float:right"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerTitle">Noise Explorer</span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
 	</div>
 </body>
 

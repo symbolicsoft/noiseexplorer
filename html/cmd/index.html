@@ -3,11 +3,12 @@
 
 <head>
 	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
 	<title>Noise Explorer: Command-Line Tool</title>
 	<meta name="keywords" content="noise protocol, protocol verification, formal verification, noise protocol framework, symbolic verification" />
 	<meta name="description" content="Noise Explorer is an online engine for reasoning about Noise Protocol Framework Handshake Patterns. Noise Explorer allows you to design and validate Noise Handshake Patterns, to generate cryptographic models for formal verification and to explore a compendium of formal verification results for the most popular and relevant Noise Handshake Patterns in use today." />
 	<link rel="image_src" href="https://noiseexplorer.com/res/img/logo.svg" />
-	<link rel="icon" type="image/png" href="../res/img/logo.svg" />
+	<link rel="icon" type="image/svg+xml" href="../res/img/logo.svg" />
 	<link href="../res/css/style.css" rel="stylesheet" />
 	<link href="../res/css/fonts.css" rel="stylesheet" />
 	<script></script>
@@ -32,29 +33,27 @@
 			<h2>Noise Explorer Command-Line Tool</h2>
 			<p>The Noise Explorer command-line tool can parse Noise Handshake Patterns according to the original specification. It can generate cryptographic models for formal verification, including security queries, top-level processes and malicious principals, for testing against an active or passive attacker. </p>
 			<p>Noise Explorer can also render results from the ProVerif output into an elegant and easy to read HTML format: the <a href="../patterns">pattern results</a> that can be explored on this very website were generated using the Noise Explorer command-line tool.</p>
-			<pre>
-			$&gt; node noiseExplorer --help
-			Noise Explorer version 0.3 (specification revision 34)
-			Noise Explorer has three individual modes: generation, rendering and web interface.
+			<pre>$&gt; node noiseExplorer --help
+Noise Explorer version 1.0.7 (specification revision 34)
+Noise Explorer has three individual modes: generation, rendering and web interface.
 
-			Generation:
-			--generate=(json|pv|go|rs|wasm): Specify output format.
-			--pattern=[file]: Specify input pattern file (required).
-			--attacker=(active|passive): Specify ProVerif attacker type (default: active).
+Generation:
+--generate=(json|pv|go|rs|wasm): Specify output format.
+--pattern=[file]: Specify input pattern file (required).
+--attacker=(active|passive): Specify ProVerif attacker type (default: active).
 
-			Rendering:
-			--render: Render results from ProVerif output files into HTML.
-			--pattern=[file]: Specify input pattern file (required).
-			--activeModel=[file]: Specify ProVerif active attacker model.
-			--activeResults=[file]: Specify active results file for --render (required).
-			--passiveResults=[file]: Specify passive results file for --render (required).
+Rendering:
+--render: Render results from ProVerif output files into HTML.
+--pattern=[file]: Specify input pattern file (required).
+--activeModel=[file]: Specify ProVerif active attacker model (required).
+--activeResults=[file]: Specify active results file for --render (required).
+--passiveResults=[file]: Specify passive results file for --render (required).
 
-			Web interface:
-			--web=(port): Make Noise Explorer's web interface available at http://localhost:(port) (default: 8000).
+Web interface:
+--web=(port): Make Noise Explorer's web interface available at http://localhost:(port) (default: 8000).
 
-			Help:
-			--help: View this help text.
-			</pre>
+Help:
+--help: View this help text.</pre>
 			<h2>License</h2>
 			<p>All Noise Explorer software, including this website, is licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.en.html" target="_blank">GNU General Public License, Version 3</a>.</p>
 			<h2>Download Noise Explorer for your Computer</h2>
@@ -63,8 +62,8 @@
 	</div>
 	<div class="footer">
 		<span class="about">about</span>
-		<span>Noise Explorer</span>
-		<span style="float:right"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerTitle">Noise Explorer</span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
 	</div>
 </body>
 

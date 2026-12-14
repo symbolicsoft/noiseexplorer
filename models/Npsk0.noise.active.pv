@@ -2,7 +2,6 @@
 (* PARAMETERS                                                       *)
 (* ---------------------------------------------------------------- *)
 
-set expandIfTermsToTerms = true.
 set traceBacktracking = false.
 set reconstructTrace = false.
 set attacker = active.
@@ -25,8 +24,6 @@ type aead.
 type cipherstate.
 type symmetricstate.
 type handshakestate.
-
-type handshakepattern.
 
 fun stagepack_a(sessionid):stage [data].
 
@@ -206,8 +203,8 @@ letfun initializeSymmetric(protocol_name:bitstring) =
 
 letfun mixKey(ss:symmetricstate, input_key_material:key) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (ck:key, temp_k:key, output_3:key) = hkdf(ck, input_key_material) in
-	symmetricstatepack(initializeKey(temp_k), ck, h).
+	let (ck1:key, temp_k:key, output_3:key) = hkdf(ck, input_key_material) in
+	symmetricstatepack(initializeKey(temp_k), ck1, h).
 
 letfun mixHash(ss:symmetricstate, data:bitstring) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
@@ -215,9 +212,9 @@ letfun mixHash(ss:symmetricstate, data:bitstring) =
 
 letfun mixKeyAndHash(ss:symmetricstate, input_key_material:key) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (ck:key, temp_h:key, temp_k:key) = hkdf(ck, input_key_material) in
-	let (cs:cipherstate, temp_ck:key, h:bitstring) = symmetricstateunpack(mixHash(symmetricstatepack(cs, ck, h), key2bit(temp_h))) in
-	symmetricstatepack(initializeKey(temp_k), ck, h).
+	let (ck1:key, temp_h:key, temp_k:key) = hkdf(ck, input_key_material) in
+	let (cs1:cipherstate, temp_ck:key, h1:bitstring) = symmetricstateunpack(mixHash(symmetricstatepack(cs, ck1, h), key2bit(temp_h))) in
+	symmetricstatepack(initializeKey(temp_k), ck1, h1).
 	
 letfun getHandshakeHash(ss:symmetricstate) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
@@ -237,7 +234,7 @@ letfun decryptAndHash(ss:symmetricstate, ciphertext:bitstring) =
 
 letfun split(ss:symmetricstate) =
 	let (cs:cipherstate, ck:key, h:bitstring) = symmetricstateunpack(ss) in
-	let (temp_k1:key, temp_k2:key, temp_k3:key) = hkdf(ck, bit2key(zero)) in
+	let (temp_k1:key, temp_k2:key, temp_k3:key) = hkdf(ck, bit2key(empty)) in
 	let cs1 = initializeKey(temp_k1) in
 	let cs2 = initializeKey(temp_k2) in
 	(ss, cs1, cs2).
@@ -246,43 +243,41 @@ letfun split(ss:symmetricstate) =
 
 letfun initialize_initiator(prologue:bitstring, s:keypair, e:keypair, rs:key, re:key, psk:key) =
 	let ss = mixHash(initializeSymmetric(somename), prologue) in
-	let ss = mixHash(ss, key2bit(rs)) in
-	handshakestatepack(ss, s, e, rs, re, psk, true).
+	let ss1 = mixHash(ss, key2bit(rs)) in
+	handshakestatepack(ss1, s, e, rs, re, psk, true).
 
 letfun initialize_responder(prologue:bitstring, s:keypair, e:keypair, rs:key, re:key, psk:key) =
 	let ss = mixHash(initializeSymmetric(somename), prologue) in
-	let ss = mixHash(ss, key2bit(getpublickey(s))) in
-	handshakestatepack(ss, s, e, rs, re, psk, false).
+	let ss1 = mixHash(ss, key2bit(getpublickey(s))) in
+	handshakestatepack(ss1, s, e, rs, re, psk, false).
 
 letfun writeMessage_a(me:principal, them:principal, hs:handshakestate, payload:bitstring, sid:sessionid) =
 	let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in
-	let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = (empty, empty, empty) in
-	let ss = mixKeyAndHash(ss, psk) in
-	let e = generate_keypair(key_e(me, them, sid)) in
-	let ne = key2bit(getpublickey(e)) in
-	let ss = mixHash(ss, ne) in
-	let ss = mixKey(ss, getpublickey(e)) in
-	let ss = mixKey(ss, dh(e, rs)) in
-	let (ss:symmetricstate, ciphertext:bitstring) = encryptAndHash(ss, payload) in
-	let hs = handshakestatepack(ss, s, e, rs, re, psk, initiator) in
-	let message_buffer = concat3(ne, ns, ciphertext) in
-	let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss) in
-	(hs, message_buffer, cs1, cs2).
+	let ss1 = mixKeyAndHash(ss, psk) in
+	let e1 = generate_keypair(key_e(me, them, sid)) in
+	let ne = key2bit(getpublickey(e1)) in
+	let ss2 = mixHash(ss1, ne) in
+	let ss3 = mixKey(ss2, getpublickey(e1)) in
+	let ss4 = mixKey(ss3, dh(e1, rs)) in
+	let (ss5:symmetricstate, ciphertext:bitstring) = encryptAndHash(ss4, payload) in
+	let hs1 = handshakestatepack(ss5, s, e1, rs, re, psk, initiator) in
+	let message_buffer = concat3(ne, empty, ciphertext) in
+	let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss5) in
+	(hs1, message_buffer, cs1, cs2).
 
 letfun readMessage_a(me:principal, them:principal, hs:handshakestate, message:bitstring, sid:sessionid) =
 	let (ss:symmetricstate, s:keypair, e:keypair, rs:key, re:key, psk:key, initiator:bool) = handshakestateunpack(hs) in
 	let (ne:bitstring, ns:bitstring, ciphertext:bitstring) = deconcat3(message) in
-	let valid1 = true in
-	let ss = mixKeyAndHash(ss, psk) in
-	let re = bit2key(ne) in
-	let ss = mixHash(ss, key2bit(re)) in
-	let ss = mixKey(ss, re) in
-	let ss = mixKey(ss, dh(s, re)) in
-	let (ss:symmetricstate, plaintext:bitstring, valid2:bool) = decryptAndHash(ss, ciphertext) in
-	if ((valid1 && valid2)) then (
-		let hs = handshakestatepack(ss, s, e, rs, re, psk, initiator) in
-		let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss) in
-		(hs, plaintext, true, cs1, cs2)
+	let ss1 = mixKeyAndHash(ss, psk) in
+	let re1 = bit2key(ne) in
+	let ss2 = mixHash(ss1, key2bit(re1)) in
+	let ss3 = mixKey(ss2, re1) in
+	let ss4 = mixKey(ss3, dh(s, re1)) in
+	let (ss5:symmetricstate, plaintext:bitstring, valid2:bool) = decryptAndHash(ss4, ciphertext) in
+	if (valid2) then (
+		let hs1 = handshakestatepack(ss5, s, e, rs, re1, psk, initiator) in
+		let (ssi:symmetricstate, cs1:cipherstate, cs2:cipherstate) = split(ss5) in
+		(hs1, plaintext, true, cs1, cs2)
 	).
 
 (* ---------------------------------------------------------------- *)
@@ -295,8 +290,6 @@ const pub:channel.
 (* EVENTS & QUERIES                                                 *)
 (* ---------------------------------------------------------------- *)
 
-event Error().
-event SendEnd(bool).
 event RecvEnd(bool).
 event SendMsg(principal, principal, stage, bitstring).
 event RecvMsg(principal, principal, stage, bitstring).
@@ -304,7 +297,7 @@ event LeakS(phasen, principal).
 event LeakPsk(phasen, principal, principal).
 event RepeatingKey_a(principal).
 
-query c:principal, m:bitstring, sid_a:sessionid, sid_b:sessionid, s:stage, b:bitstring, px:phasen, py:phasen, pz:phasen;
+query c:principal, m:bitstring, sid_a:sessionid, sid_b:sessionid, px:phasen, py:phasen, pz:phasen;
 (* Message a: Authentication sanity *)
 	event(RecvMsg(bob, alice, stagepack_a(sid_b), m)) ==> (event(SendMsg(alice, bob, stagepack_a(sid_a), m)));
 (* Message a: Authentication 1 *)
@@ -320,7 +313,7 @@ query c:principal, m:bitstring, sid_a:sessionid, sid_b:sessionid, s:stage, b:bit
 (* Message a: Confidentiality 2 *)
 	attacker(msg_a(alice, bob, sid_a)) ==> (event(LeakS(px, bob))) && (event(LeakPsk(py, alice, bob)));
 (* Message a: Confidentiality 4 *)
-	attacker(msg_a(alice, bob, sid_a)) ==> ((event(LeakS(phase0, bob))) && (event(LeakPsk(phase0, alice, bob)))) || ((event(LeakS(px, bob))) && (event(LeakPsk(py, alice, bob))) && (event(LeakS(pz, alice))));
+	attacker(msg_a(alice, bob, sid_a)) ==> ((event(LeakS(phase0, bob))) && (event(LeakPsk(phase0, alice, bob))));
 (* Message a: Confidentiality 5 *)
 	attacker(msg_a(alice, bob, sid_a)) ==> ((event(LeakS(phase0, bob))) && (event(LeakPsk(phase0, alice, bob))));
 (* Repeating keys *)
@@ -344,7 +337,7 @@ Npsk0:
 
 let initiator(me:principal, them:principal, sid:sessionid) =
 	let s = keypairpack(bit2key(empty), bit2key(empty)) in
-	(* No static key initialized *)
+	(* No pre-message static key *)
 	((
 		let e = keypairpack(bit2key(empty), bit2key(empty)) in
 		let rs = getpublickey(generate_keypair(key_s(them))) in
@@ -353,7 +346,7 @@ let initiator(me:principal, them:principal, sid:sessionid) =
 		insert statestore(me, them, sid, statepack_a(hs))
 	) | (
 		get statestore(=me, =them, =sid, statepack_a(hs)) in
-		let (hs:handshakestate, message_a:bitstring, cs1:cipherstate, cs2:cipherstate) = writeMessage_a(me, them, hs, msg_a(me, them, sid), sid) in
+		let (hs1:handshakestate, message_a:bitstring, cs1:cipherstate, cs2:cipherstate) = writeMessage_a(me, them, hs, msg_a(me, them, sid), sid) in
 		event SendMsg(me, them, stagepack_a(sid), msg_a(me, them, sid));
 		(* Final message, do not pack state *)
 		out(pub, message_a)
@@ -379,7 +372,7 @@ let responder(me:principal, them:principal, sid:sessionid) =
 	) | (
 		get statestore(=me, =them, =sid, statepack_a(hs)) in
 		in(pub, message_a:bitstring);
-		let (hs:handshakestate, plaintext_a:bitstring, valid:bool, cs1:cipherstate, cs2:cipherstate) = readMessage_a(me, them, hs, message_a, sid) in
+		let (hs1:handshakestate, plaintext_a:bitstring, valid:bool, cs1:cipherstate, cs2:cipherstate) = readMessage_a(me, them, hs, message_a, sid) in
 		event RecvMsg(me, them, stagepack_a(sid), plaintext_a);
 		(* Final message, do not pack state *)
 		event RecvEnd(valid)
@@ -407,7 +400,7 @@ let repeatingKeysQuery() =
 		let cs_y = handshakestategetcs(hs_y) in
 		let (k_x:key, n_x:nonce) = cipherstateunpack(cs_x) in
 		let (k_y:key, n_y:nonce) = cipherstateunpack(cs_y) in
-		if ((k_x = k_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (
+		if ((k_x <> bit2key(empty)) && (k_x = k_y) && ((b <> c) || (a <> d)) && ((a <> c) || (b <> d) || (sid_x <> sid_y))) then (
 			event RepeatingKey_a(a)
 		)
 	).
@@ -419,8 +412,8 @@ let repeatingKeysQuery() =
 process
   out(pub, key_s(charlie));
 	!(
-		new sid:sessionid;
-		initiator(alice, bob, sid) | initiator(alice, charlie, sid) |
-		responder(bob, alice, sid) | responder(bob, charlie, sid)
+		new s_id:sessionid;
+		initiator(alice, bob, s_id) | initiator(alice, charlie, s_id) |
+		responder(bob, alice, s_id) | responder(bob, charlie, s_id)
 		(* | !repeatingKeysQuery() *)
 	)

@@ -40,50 +40,78 @@ fn noiseexplorer_test_ikpsk2() {
 	let responder_ephemeral_kp = Keypair::from_private_key(responder_ephemeral_private).unwrap();
 	responder_session.set_ephemeral_keypair(responder_ephemeral_kp);
 	messageA.extend_from_slice(&[0u8; DHLEN][..]);
-	messageA.extend_from_slice(&[0u8; DHLEN+MAC_LENGTH][..]);
-	messageA.append(&mut decode_str("4c756477696720766f6e204d69736573"));
+	messageA.extend_from_slice(&[0u8; DHLEN + MAC_LENGTH][..]);
+	let payloadA: Vec<u8> = decode_str("4c756477696720766f6e204d69736573");
+	messageA.extend_from_slice(&payloadA[..]);
 	messageA.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tA: Vec<u8> = decode_str("ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c7944001e21de9f98ddd8e2ad57527207feb56253c9c94a9e496782ecfcb2a75fbcaf1b52948cc48daefe660c62119ab5000980c84831215f2441eba616548e832985464cf17e51ee93109008399a21f7e13f");
 	// messageA length is 96 + payload length,
 	// payload starts at index 80
 	initiator_session.send_message(&mut messageA[..]).unwrap();
-	responder_session.recv_message(&mut messageA.clone()[..]).unwrap();
+	let mut recvA = messageA.clone();
+	responder_session.recv_message(&mut recvA[..]).unwrap();
+	assert_eq!(&recvA[80..80 + payloadA.len()], &payloadA[..]);
+	assert_eq!(&recvA[recvA.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
 	messageB.extend_from_slice(&[0u8; DHLEN][..]);
-	messageB.append(&mut decode_str("4d757272617920526f746862617264"));
+	let payloadB: Vec<u8> = decode_str("4d757272617920526f746862617264");
+	messageB.extend_from_slice(&payloadB[..]);
 	messageB.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tB: Vec<u8> = decode_str("95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f144808843cb765f2caef0751b8f007572dab0322217755c0632f365717edbf34d33e87a");
 	// messageB length is 48 + payload length,
 	// payload starts at index 32
 	responder_session.send_message(&mut messageB[..]).unwrap();
-	initiator_session.recv_message(&mut messageB.clone()[..]).unwrap();
-	messageC.append(&mut decode_str("462e20412e20486179656b"));
+	let mut recvB = messageB.clone();
+	initiator_session.recv_message(&mut recvB[..]).unwrap();
+	assert_eq!(&recvB[32..32 + payloadB.len()], &payloadB[..]);
+	assert_eq!(&recvB[recvB.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	assert!(initiator_session.is_transport());
+	assert!(responder_session.is_transport());
+	assert_eq!(initiator_session.get_handshake_hash().unwrap().to_vec(), decode_str("f5191b875290abcd41347ac3622d9679688a7e980229cb937ef748336cfde0e5"));
+	assert_eq!(responder_session.get_handshake_hash().unwrap().to_vec(), decode_str("f5191b875290abcd41347ac3622d9679688a7e980229cb937ef748336cfde0e5"));
+	let payloadC: Vec<u8> = decode_str("462e20412e20486179656b");
+	messageC.extend_from_slice(&payloadC[..]);
 	messageC.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tC: Vec<u8> = decode_str("8153ca9833bc3c1b91a7e66e5f4d4f5b59bf9e64c2f20d15f0bba7");
 	// messageC length is 16 + payload length,
 	// payload starts at index 0
 	initiator_session.send_message(&mut messageC[..]).unwrap();
-	responder_session.recv_message(&mut messageC.clone()[..]).unwrap();
-	messageD.append(&mut decode_str("4361726c204d656e676572"));
+	let mut recvC = messageC.clone();
+	responder_session.recv_message(&mut recvC[..]).unwrap();
+	assert_eq!(&recvC[..payloadC.len()], &payloadC[..]);
+	assert_eq!(&recvC[recvC.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadD: Vec<u8> = decode_str("4361726c204d656e676572");
+	messageD.extend_from_slice(&payloadD[..]);
 	messageD.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tD: Vec<u8> = decode_str("07af0c9c86e1b4e80f36b04ff7688d51141af3debd0332f0a705ef");
 	// messageD length is 16 + payload length,
 	// payload starts at index 0
 	responder_session.send_message(&mut messageD[..]).unwrap();
-	initiator_session.recv_message(&mut messageD.clone()[..]).unwrap();
-	messageE.append(&mut decode_str("4a65616e2d426170746973746520536179"));
+	let mut recvD = messageD.clone();
+	initiator_session.recv_message(&mut recvD[..]).unwrap();
+	assert_eq!(&recvD[..payloadD.len()], &payloadD[..]);
+	assert_eq!(&recvD[recvD.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadE: Vec<u8> = decode_str("4a65616e2d426170746973746520536179");
+	messageE.extend_from_slice(&payloadE[..]);
 	messageE.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tE: Vec<u8> = decode_str("6ab1467c0448cc78394494abaaf23afce0e234315d6e2624dcbfa8a21c1c4d073d");
 	// messageE length is 16 + payload length,
 	// payload starts at index 0
 	initiator_session.send_message(&mut messageE[..]).unwrap();
-	responder_session.recv_message(&mut messageE.clone()[..]).unwrap();
-	messageF.append(&mut decode_str("457567656e2042f6686d20766f6e2042617765726b"));
+	let mut recvE = messageE.clone();
+	responder_session.recv_message(&mut recvE[..]).unwrap();
+	assert_eq!(&recvE[..payloadE.len()], &payloadE[..]);
+	assert_eq!(&recvE[recvE.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
+	let payloadF: Vec<u8> = decode_str("457567656e2042f6686d20766f6e2042617765726b");
+	messageF.extend_from_slice(&payloadF[..]);
 	messageF.extend_from_slice(&[0u8; MAC_LENGTH][..]);
 	let tF: Vec<u8> = decode_str("dfc346c0d2296ae6cf1acf6f12b8456a1dba228cf8d8b774aacf1c47fc53aa80ebc7a4c292");
 	// messageF length is 16 + payload length,
 	// payload starts at index 0
 	responder_session.send_message(&mut messageF[..]).unwrap();
-	initiator_session.recv_message(&mut messageF.clone()[..]).unwrap();
+	let mut recvF = messageF.clone();
+	initiator_session.recv_message(&mut recvF[..]).unwrap();
+	assert_eq!(&recvF[..payloadF.len()], &payloadF[..]);
+	assert_eq!(&recvF[recvF.len() - MAC_LENGTH..], &[0u8; MAC_LENGTH][..]);
 	assert!(tA == messageA, "\n\n\nTest A: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tA, messageA);
 	assert!(tB == messageB, "\n\n\nTest B: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tB, messageB);
 	assert!(tC == messageC, "\n\n\nTest C: FAIL\n\nExpected:\n{:X?}\n\nActual:\n{:X?}", tC, messageC);

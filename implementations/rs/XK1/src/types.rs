@@ -16,13 +16,11 @@ fn decode_str_32(s: &str) -> Result<[u8; DHLEN], NoiseError> {
             let mut temp: [u8; DHLEN] = [0_u8; DHLEN];
             temp.copy_from_slice(&x[..]);
             Ok(temp)
+        } else {
+            Err(NoiseError::InvalidInputError)
         }
-        else {
-            return Err(NoiseError::InvalidInputError);
-        }
-    }
-    else {
-        return Err(NoiseError::InvalidInputError);
+    } else {
+        Err(NoiseError::InvalidInputError)
     }
 }
 
@@ -46,6 +44,11 @@ impl Hash {
         Self::from_bytes([0_u8; HASHLEN])
     }
 }
+impl Drop for Hash {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct Key {
@@ -55,11 +58,11 @@ impl Key {
     pub(crate) fn clear(&mut self) {
         self.k.zeroize();
     }
-    /// Instanciates a new empty `Key`.
+    /// Instantiates a new empty `Key`.
     pub fn new() -> Self {
         Self::from_bytes(EMPTY_KEY)
     }
-    /// Instanciates a new `Key` from an array of `DHLEN` bytes.
+    /// Instantiates a new `Key` from an array of `DHLEN` bytes.
     pub fn from_bytes(key: [u8; DHLEN]) -> Self {
         Self {
             k: key,
@@ -76,7 +79,7 @@ impl Key {
     /// #   error::NoiseError,
     /// #   types::Key,
     /// # };
-    /// # use std::str::FromStr; 
+    /// # use std::str::FromStr;
     /// # fn try_main() -> Result<(), NoiseError> {
     ///     let empty_key1 = Key::from_str("0000000000000000000000000000000000000000000000000000000000000000")?;
     ///     let empty_key2 = Key::new();
@@ -97,13 +100,19 @@ impl Key {
     pub fn generate_public_key(private_key: &[u8; DHLEN]) -> PublicKey {
         let mut output: [u8; DHLEN] = EMPTY_KEY;
         output.copy_from_slice(private_key);
-        let output = curve25519::SecretKey(output).get_public();
-        PublicKey::from_bytes(output.0).unwrap_or(PublicKey::empty())
+        let pub_key = curve25519::SecretKey(output).get_public();
+        output.zeroize();
+        PublicKey::from_bytes(pub_key.0).unwrap_or_else(|_| PublicKey::empty())
+    }
+}
+impl Drop for Key {
+    fn drop(&mut self) {
+        self.clear();
     }
 }
 impl std::str::FromStr for Key {
-        type Err = NoiseError;
-    /// Instanciates a new `Key` from a string of hexadecimal values.
+    type Err = NoiseError;
+    /// Instantiates a new `Key` from a string of hexadecimal values.
     /// # Example
     ///
     /// ```
@@ -129,15 +138,17 @@ impl std::str::FromStr for Key {
 pub struct Psk {
     psk: [u8; DHLEN],
 }
-impl Psk {
-    /// Instanciates a new empty `Psk`.
-    pub fn default() -> Self {
+impl Default for Psk {
+    /// Instantiates a new empty `Psk`.
+    fn default() -> Self {
         Self::from_bytes(EMPTY_KEY)
     }
+}
+impl Psk {
     pub(crate) fn clear(&mut self) {
         self.psk.zeroize();
     }
-    /// Instanciates a new `Psk` from an array of `DHLEN` bytes.
+    /// Instantiates a new `Psk` from an array of `DHLEN` bytes.
     pub fn from_bytes(k: [u8; DHLEN]) -> Self {
         Self {
             psk: k,
@@ -174,17 +185,22 @@ impl Psk {
         constant_time_eq(&self.psk[..], &EMPTY_KEY)
     }
 }
+impl Drop for Psk {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
 impl Clone for Psk {
     fn clone(&self) -> Self {
         Self {
-            psk: self.as_bytes().to_owned(),
+            psk: self.as_bytes(),
         }
     }
 }
 
 impl std::str::FromStr for Psk {
     type Err = NoiseError;
-    /// Instanciates a new `Psk` from a string of hexadecimal values.
+    /// Instantiates a new `Psk` from a string of hexadecimal values.
     /// # Example
     ///
     /// ```
@@ -214,13 +230,13 @@ impl PrivateKey {
     pub(crate) fn clear(&mut self) {
         self.k.zeroize();
     }
-    /// Instanciates a new empty `PrivateKey`.
+    /// Instantiates a new empty `PrivateKey`.
     pub fn empty() -> Self {
         Self {
             k: EMPTY_KEY,
         }
     }
-    /// Instanciates a new `PrivateKey` from an array of `DHLEN` bytes.
+    /// Instantiates a new `PrivateKey` from an array of `DHLEN` bytes.
     pub fn from_bytes(k: [u8; DHLEN]) -> Self {
         Self::from_hacl_secret_key(curve25519::SecretKey(k))
     }
@@ -262,15 +278,18 @@ impl PrivateKey {
         if self.is_empty() {
             return Err(NoiseError::InvalidKeyError);
         }
-        Ok(PublicKey {
-            k: curve25519::SecretKey(self.k).get_public().0,
-        })
+        PublicKey::from_bytes(curve25519::SecretKey(self.k).get_public().0)
+    }
+}
+impl Drop for PrivateKey {
+    fn drop(&mut self) {
+        self.clear();
     }
 }
 
 impl std::str::FromStr for PrivateKey {
     type Err = NoiseError;
-    /// Instanciates a new `PrivateKey` from a string of hexadecimal values.
+    /// Instantiates a new `PrivateKey` from a string of hexadecimal values.
     /// # Example
     ///
     /// ```
@@ -298,18 +317,25 @@ pub struct PublicKey {
     k: [u8; DHLEN],
 }
 impl PublicKey {
-    /// Instanciates a new empty `PublicKey`.
+    /// Instantiates a new empty `PublicKey`.
     pub fn empty() -> Self {
         Self {
             k: EMPTY_KEY,
         }
     }
-    /// Instanciates a new `PublicKey` from an array of `DHLEN` bytes.
+    /// Instantiates a new `PublicKey` from an array of `DHLEN` bytes.
     pub fn from_bytes(k: [u8; DHLEN]) -> Result<Self, NoiseError> {
-        for i in forbidden_curve_values.iter() {
-            if &k == i {
-                return Err(NoiseError::InvalidPublicKeyError);
+        let mut masked = k;
+        masked[31] &= 0x7f;
+        let mut invalid = false;
+        for (idx, forbidden) in forbidden_curve_values.iter().enumerate() {
+            invalid |= constant_time_eq(&k, forbidden);
+            if idx < 7 {
+                invalid |= constant_time_eq(&masked, forbidden);
             }
+        }
+        if invalid {
+            return Err(NoiseError::InvalidPublicKeyError);
         }
         Ok(Self {
             k,
@@ -319,7 +345,7 @@ impl PublicKey {
     pub(crate) fn clear(&mut self) {
         self.k.zeroize();
     }
-pub fn as_bytes(&self) -> [u8; DHLEN] {
+    pub fn as_bytes(&self) -> [u8; DHLEN] {
         self.k
     }
     /// Checks whether a `PublicKey` object is empty or not.
@@ -346,9 +372,9 @@ pub fn as_bytes(&self) -> [u8; DHLEN] {
         constant_time_eq(&self.k[..], &EMPTY_KEY)
     }
 }
-  impl std::str::FromStr for PublicKey {
-        type Err = NoiseError;
-    /// Instanciates a new `PublicKey` from a string of hexadecimal values.
+impl std::str::FromStr for PublicKey {
+    type Err = NoiseError;
+    /// Instantiates a new `PublicKey` from a string of hexadecimal values.
     /// Returns `Ok(PublicKey)` when successful and `Err(NoiseError)` otherwise.
     /// # Example
     ///
@@ -384,7 +410,7 @@ impl Nonce {
         }
     }
     pub(crate) fn increment(&mut self) {
-        self.n += 1;
+        self.n = self.n.saturating_add(1);
     }
     pub(crate) fn get_value(self) -> Result<u64, NoiseError> {
         if self.n == MAX_NONCE {
@@ -398,24 +424,14 @@ pub struct Keypair {
     private_key: PrivateKey,
     public_key: PublicKey,
 }
-impl Keypair {
-    pub fn clear(&mut self) {
-        self.private_key.clear();
-        self.public_key.clear();
-    }
-    /// Instanciates a `Keypair` where the `PrivateKey` and `PublicKey` fields are filled with 0 bytes.
-    pub fn new_empty() -> Self {
-        Self {
-            private_key: PrivateKey::empty(),
-            public_key: PublicKey::empty(),
-        }
-    }
-    /// Instanciates a `Keypair` by generating a `PrivateKey` from random bytes, then deriving the corresponding `PublicKey`
-    pub fn default() -> Self {
+impl Default for Keypair {
+    /// Instantiates a `Keypair` by generating a `PrivateKey` from random bytes, then deriving the corresponding `PublicKey`.
+    fn default() -> Self {
         loop {
             let mut key = [0u8; DHLEN];
             rand::rng().fill_bytes(&mut key);
             let private_key = PrivateKey::from_bytes(key);
+            key.zeroize();
             if let Ok(public_key) = private_key.generate_public_key() {
                 return Self {
                     private_key,
@@ -424,17 +440,32 @@ impl Keypair {
             }
         }
     }
+}
+impl Keypair {
+    pub fn clear(&mut self) {
+        self.private_key.clear();
+        self.public_key.clear();
+    }
+    /// Instantiates a `Keypair` where the `PrivateKey` and `PublicKey` fields are filled with 0 bytes.
+    pub fn new_empty() -> Self {
+        Self {
+            private_key: PrivateKey::empty(),
+            public_key: PublicKey::empty(),
+        }
+    }
     pub(crate) fn dh(&self, public_key: &[u8; DHLEN]) -> [u8; DHLEN] {
         let mut output: [u8; DHLEN] = EMPTY_KEY;
-        curve25519::scalarmult(&mut output, &self.private_key.as_bytes(), public_key);
+        let mut sk = self.private_key.as_bytes();
+        curve25519::scalarmult(&mut output, &sk, public_key);
+        sk.zeroize();
         output
     }
     /// Checks if the `PrivateKey` field of a `Keypair` is empty and returns either `true` or `false` accordingly.
     pub fn is_empty(&self) -> bool {
         self.private_key.is_empty()
     }
-    /// Derives a `PublicKey` from a `Key` object.
-    /// Returns a `Ok(Keypair)` containing the previous two values and `Err(NoiseError)` otherwise.
+    /// Derives a `PublicKey` from a `PrivateKey` object.
+    /// Returns an `Ok(Keypair)` containing the previous two values and `Err(NoiseError)` otherwise.
     pub fn from_key(k: PrivateKey) -> Result<Self, NoiseError> {
         let public_key: PublicKey = k.generate_public_key()?;
         Ok(Self {
@@ -443,17 +474,22 @@ impl Keypair {
         })
     }
     /// Derives a `PublicKey` from a `PrivateKey`.
-    /// Returns a `Ok(Keypair)` containing the previous two values and `Err(NoiseError)` otherwise.
+    /// Returns an `Ok(Keypair)` containing the previous two values and `Err(NoiseError)` otherwise.
     pub fn from_private_key(k: PrivateKey) -> Result<Self, NoiseError> {
         Self::from_key(k)
     }
-    /// Returns the `PublicKey` value from the `Keypair`
+    /// Returns the `PublicKey` value from the `Keypair`.
     pub fn get_public_key(&self) -> PublicKey {
         self.public_key
     }
 }
+impl Drop for Keypair {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
 
- #[test]
+#[test]
 fn public_key_validation_test() {
     let bad_public_keys = vec![
         PublicKey::from_bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
@@ -468,6 +504,10 @@ fn public_key_validation_test() {
         PublicKey::from_bytes([217, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
         PublicKey::from_bytes([218, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
         PublicKey::from_bytes([219, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
+        // RFC 7748 bit-255-set equivalents of low-order points
+        PublicKey::from_bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128]),
+        PublicKey::from_bytes([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128]),
+        PublicKey::from_bytes([236, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255]),
     ];
 
     for i in bad_public_keys {
@@ -476,7 +516,7 @@ fn public_key_validation_test() {
         }
     }
 
-   if PublicKey::from_bytes(decode_str_32("31e0303fd6418d2f8c0e78b91f22e8caed0fbe48656dcf4767e4834f701b8f62").unwrap()).is_err() {
-            panic!("Denied valid Public Key value");
+    if PublicKey::from_bytes(decode_str_32("31e0303fd6418d2f8c0e78b91f22e8caed0fbe48656dcf4767e4834f701b8f62").unwrap()).is_err() {
+        panic!("Denied valid Public Key value");
     }
 }

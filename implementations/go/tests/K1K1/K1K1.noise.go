@@ -31,6 +31,7 @@ import (
 	"hash"
 	"io"
 	"math"
+	"os"
 )
 
 /* ---------------------------------------------------------------- *
@@ -108,7 +109,10 @@ func isEmptyKey(k [32]byte) bool {
 }
 
 func validatePublicKey(k []byte) bool {
-	forbiddenCurveValues := [12][]byte{
+	if len(k) != 32 {
+		return false
+	}
+	forbiddenCurveValues := [12][32]byte{
 		{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
 		{224, 235, 122, 124, 59, 65, 184, 174, 22, 86, 227, 250, 241, 159, 196, 106, 218, 9, 141, 235, 156, 50, 177, 253, 134, 98, 5, 22, 95, 73, 184, 0},
@@ -123,12 +127,18 @@ func validatePublicKey(k []byte) bool {
 		{219, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255},
 	}
 
-	for _, testValue := range forbiddenCurveValues {
-		if subtle.ConstantTimeCompare(k[:], testValue[:]) == 1 {
-			return false
+	var masked [32]byte
+	copy(masked[:], k)
+	masked[31] &= 0x7f
+
+	invalid := 0
+	for i, testValue := range forbiddenCurveValues {
+		invalid |= subtle.ConstantTimeCompare(k, testValue[:])
+		if i < 7 {
+			invalid |= subtle.ConstantTimeCompare(masked[:], testValue[:])
 		}
 	}
-	return true
+	return invalid == 0
 }
 
 func zeroizeKey(k *[32]byte) {
@@ -136,6 +146,7 @@ func zeroizeKey(k *[32]byte) {
 		k[i] = 0
 	}
 }
+
 /* ---------------------------------------------------------------- *
  * PRIMITIVES                                                       *
  * ---------------------------------------------------------------- */
@@ -146,47 +157,61 @@ func incrementNonce(n uint64) uint64 {
 
 func dh(private_key [32]byte, public_key [32]byte) [32]byte {
 	var ss [32]byte
-	curve25519.ScalarMult(&ss, &private_key, &public_key)
+	out, err := curve25519.X25519(private_key[:], public_key[:])
+	if err == nil {
+		copy(ss[:], out)
+	}
 	return ss
 }
 
 func generateKeypair() keypair {
 	var public_key [32]byte
 	var private_key [32]byte
-	_, _ = rand.Read(private_key[:])
-	curve25519.ScalarBaseMult(&public_key, &private_key)
-	if validatePublicKey(public_key[:]) {
-		return keypair{public_key, private_key}
+	for {
+		if _, err := rand.Read(private_key[:]); err != nil {
+			panic(err)
+		}
+		public_key = generatePublicKey(private_key)
+		if !isEmptyKey(public_key) && validatePublicKey(public_key[:]) {
+			return keypair{public_key, private_key}
+		}
 	}
-	return generateKeypair()
 }
 
 func generatePublicKey(private_key [32]byte) [32]byte {
 	var public_key [32]byte
-	curve25519.ScalarBaseMult(&public_key, &private_key)
+	out, err := curve25519.X25519(private_key[:], curve25519.Basepoint)
+	if err == nil {
+		copy(public_key[:], out)
+	}
 	return public_key
 }
 
 func encrypt(k [32]byte, n uint64, ad []byte, plaintext []byte) []byte {
 	var nonce [12]byte
-	var ciphertext []byte
 	enc, _ := chacha20poly1305.New(k[:])
 	binary.LittleEndian.PutUint64(nonce[4:], n)
-	ciphertext = enc.Seal(nil, nonce[:], plaintext, ad)
-	return ciphertext
+	return enc.Seal(nil, nonce[:], plaintext, ad)
 }
 
 func decrypt(k [32]byte, n uint64, ad []byte, ciphertext []byte) (bool, []byte, []byte) {
 	var nonce [12]byte
-	var plaintext []byte
 	enc, err := chacha20poly1305.New(k[:])
+	if err != nil {
+		return false, ad, nil
+	}
 	binary.LittleEndian.PutUint64(nonce[4:], n)
-	plaintext, err = enc.Open(nil, nonce[:], ciphertext, ad)
+	plaintext, err := enc.Open(nil, nonce[:], ciphertext, ad)
 	return (err == nil), ad, plaintext
 }
 
 func getHash(a []byte, b []byte) [32]byte {
-	return blake2s.Sum256(append(a, b...))
+	h, _ := blake2s.New256(nil)
+	h.Write(a)
+	h.Write(b)
+	var out [32]byte
+	h.Sum(out[:0])
+	return out
 }
 
 func hashProtocolName(protocolName []byte) [32]byte {
@@ -209,9 +234,9 @@ func getHkdf(ck [32]byte, ikm []byte) ([32]byte, [32]byte, [32]byte) {
 	var k2 [32]byte
 	var k3 [32]byte
 	output := hkdf.New(blake2HkdfInterface, ikm[:], ck[:], []byte{})
-	io.ReadFull(output, k1[:])
-	io.ReadFull(output, k2[:])
-	io.ReadFull(output, k3[:])
+	_, _ = io.ReadFull(output, k1[:])
+	_, _ = io.ReadFull(output, k2[:])
+	_, _ = io.ReadFull(output, k3[:])
 	return k1, k2, k3
 }
 
@@ -234,30 +259,36 @@ func setNonce(cs *cipherstate, newNonce uint64) *cipherstate {
 }
 
 func encryptWithAd(cs *cipherstate, ad []byte, plaintext []byte) (*cipherstate, []byte, error) {
-	var err error
+	if !hasKey(cs) {
+		return cs, []byte{}, errors.New("encryptWithAd: empty key")
+	}
 	if cs.n == math.MaxUint64 {
-		err = errors.New("encryptWithAd: maximum nonce size reached")
-		return cs, []byte{}, err
+		return cs, []byte{}, errors.New("encryptWithAd: maximum nonce size reached")
 	}
 	e := encrypt(cs.k, cs.n, ad, plaintext)
 	cs = setNonce(cs, incrementNonce(cs.n))
-	return cs, e, err
+	return cs, e, nil
 }
 
 func decryptWithAd(cs *cipherstate, ad []byte, ciphertext []byte) (*cipherstate, []byte, bool, error) {
-	var err error
+	if !hasKey(cs) {
+		return cs, []byte{}, false, errors.New("decryptWithAd: empty key")
+	}
 	if cs.n == math.MaxUint64 {
-		err = errors.New("decryptWithAd: maximum nonce size reached")
-		return cs, []byte{}, false, err
+		return cs, []byte{}, false, errors.New("decryptWithAd: maximum nonce size reached")
 	}
-	valid, ad, plaintext := decrypt(cs.k, cs.n, ad, ciphertext)
-	if valid {
-		cs = setNonce(cs, incrementNonce(cs.n))
+	valid, _, plaintext := decrypt(cs.k, cs.n, ad, ciphertext)
+	if !valid {
+		return cs, []byte{}, false, errors.New("decryptWithAd: authentication failed")
 	}
-	return cs, plaintext, valid, err
+	cs = setNonce(cs, incrementNonce(cs.n))
+	return cs, plaintext, true, nil
 }
 
 func reKey(cs *cipherstate) *cipherstate {
+	if !hasKey(cs) {
+		return cs
+	}
 	e := encrypt(cs.k, math.MaxUint64, []byte{}, emptyKey[:])
 	copy(cs.k[:], e)
 	return cs
@@ -276,6 +307,8 @@ func mixKey(ss *symmetricstate, ikm [32]byte) *symmetricstate {
 	ck, tempK, _ := getHkdf(ss.ck, ikm[:])
 	ss.cs = initializeKey(tempK)
 	ss.ck = ck
+	zeroizeKey(&tempK)
+	zeroizeKey(&ck)
 	return ss
 }
 
@@ -285,11 +318,13 @@ func mixHash(ss *symmetricstate, data []byte) *symmetricstate {
 }
 
 func mixKeyAndHash(ss *symmetricstate, ikm [32]byte) *symmetricstate {
-	var tempH [32]byte
-	var tempK [32]byte
-	ss.ck, tempH, tempK = getHkdf(ss.ck, ikm[:])
+	ck, tempH, tempK := getHkdf(ss.ck, ikm[:])
+	ss.ck = ck
 	ss = mixHash(ss, tempH[:])
 	ss.cs = initializeKey(tempK)
+	zeroizeKey(&ck)
+	zeroizeKey(&tempH)
+	zeroizeKey(&tempK)
 	return ss
 }
 
@@ -318,7 +353,7 @@ func decryptAndHash(ss *symmetricstate, ciphertext []byte) (*symmetricstate, []b
 	var err error
 	if hasKey(&ss.cs) {
 		_, plaintext, valid, err = decryptWithAd(&ss.cs, ss.h[:], ciphertext)
-		if err != nil {
+		if err != nil || !valid {
 			return ss, []byte{}, false, err
 		}
 	} else {
@@ -332,6 +367,8 @@ func split(ss *symmetricstate) (cipherstate, cipherstate) {
 	tempK1, tempK2, _ := getHkdf(ss.ck, []byte{})
 	cs1 := initializeKey(tempK1)
 	cs2 := initializeKey(tempK2)
+	zeroizeKey(&tempK1)
+	zeroizeKey(&tempK2)
 	return cs1, cs2
 }
 
@@ -365,6 +402,10 @@ func writeMessageA(hs *handshakestate, payload []byte) (*handshakestate, message
 	var err error
 	var messageBuffer messagebuffer
 	ne, ns, ciphertext := emptyKey, []byte{}, []byte{}
+	if len(payload) > maxMessage - 32 {
+		err = errors.New("unsupported message length")
+		return hs, messageBuffer, err
+	}
 	esk, _ := hex.DecodeString("893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a")
 	copy(hs.e.private_key[:], esk[:])
 	hs.e.public_key = generatePublicKey(hs.e.private_key)
@@ -383,6 +424,10 @@ func writeMessageB(hs *handshakestate, payload []byte) (*handshakestate, message
 	var err error
 	var messageBuffer messagebuffer
 	ne, ns, ciphertext := emptyKey, []byte{}, []byte{}
+	if len(payload) > maxMessage - 48 {
+		err = errors.New("unsupported message length")
+		return hs, messageBuffer, err
+	}
 	esk, _ := hex.DecodeString("bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b")
 	copy(hs.e.private_key[:], esk[:])
 	hs.e.public_key = generatePublicKey(hs.e.private_key)
@@ -403,11 +448,14 @@ func writeMessageC(hs *handshakestate, payload []byte) ([32]byte, messagebuffer,
 	var err error
 	var messageBuffer messagebuffer
 	ne, ns, ciphertext := emptyKey, []byte{}, []byte{}
+	if len(payload) > maxMessage - 16 {
+		err = errors.New("unsupported message length")
+		return emptyKey, messageBuffer, cipherstate{}, cipherstate{}, err
+	}
 	mixKey(&hs.ss, dh(hs.s.private_key, hs.re))
 	_, ciphertext, err = encryptAndHash(&hs.ss, payload)
 	if err != nil {
-		cs1, cs2 := split(&hs.ss)
-		return hs.ss.h, messageBuffer, cs1, cs2, err
+		return emptyKey, messageBuffer, cipherstate{}, cipherstate{}, err
 	}
 	messageBuffer = messagebuffer{ne, ns, ciphertext}
 	cs1, cs2 := split(&hs.ss)
@@ -418,6 +466,10 @@ func writeMessageRegular(cs *cipherstate, payload []byte) (*cipherstate, message
 	var err error
 	var messageBuffer messagebuffer
 	ne, ns, ciphertext := emptyKey, []byte{}, []byte{}
+	if len(payload) > maxMessage - 16 {
+		err = errors.New("unsupported message length")
+		return cs, messageBuffer, err
+	}
 	cs, ciphertext, err = encryptWithAd(cs, []byte{}, payload)
 	if err != nil {
 		return cs, messageBuffer, err
@@ -431,13 +483,24 @@ func readMessageA(hs *handshakestate, message *messagebuffer) (*handshakestate, 
 	var plaintext []byte
 	var valid2 bool = false
 	var valid1 bool = true
-	if validatePublicKey(message.ne[:]) {
-		hs.re = message.ne
+	if 32 + len(message.ns) + len(message.ciphertext) > maxMessage {
+		err = errors.New("unsupported message length")
+		return hs, []byte{}, false, err
 	}
-	mixHash(&hs.ss, hs.re[:])
+	state := *hs
+	if !validatePublicKey(message.ne[:]) {
+		err = errors.New("invalid public key")
+		return hs, []byte{}, false, err
+	}
+	state.re = message.ne
+	mixHash(&state.ss, state.re[:])
 	/* No PSK, so skipping mixKey */
-	_, plaintext, valid2, err = decryptAndHash(&hs.ss, message.ciphertext)
-	return hs, plaintext, (valid1 && valid2), err
+	_, plaintext, valid2, err = decryptAndHash(&state.ss, message.ciphertext)
+	if err != nil || !(valid1 && valid2) {
+		return hs, []byte{}, false, err
+	}
+	*hs = state
+	return hs, plaintext, true, nil
 }
 
 func readMessageB(hs *handshakestate, message *messagebuffer) (*handshakestate, []byte, bool, error) {
@@ -445,15 +508,26 @@ func readMessageB(hs *handshakestate, message *messagebuffer) (*handshakestate, 
 	var plaintext []byte
 	var valid2 bool = false
 	var valid1 bool = true
-	if validatePublicKey(message.ne[:]) {
-		hs.re = message.ne
+	if 32 + len(message.ns) + len(message.ciphertext) > maxMessage {
+		err = errors.New("unsupported message length")
+		return hs, []byte{}, false, err
 	}
-	mixHash(&hs.ss, hs.re[:])
+	state := *hs
+	if !validatePublicKey(message.ne[:]) {
+		err = errors.New("invalid public key")
+		return hs, []byte{}, false, err
+	}
+	state.re = message.ne
+	mixHash(&state.ss, state.re[:])
 	/* No PSK, so skipping mixKey */
-	mixKey(&hs.ss, dh(hs.e.private_key, hs.re))
-	mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))
-	_, plaintext, valid2, err = decryptAndHash(&hs.ss, message.ciphertext)
-	return hs, plaintext, (valid1 && valid2), err
+	mixKey(&state.ss, dh(state.e.private_key, state.re))
+	mixKey(&state.ss, dh(state.e.private_key, state.rs))
+	_, plaintext, valid2, err = decryptAndHash(&state.ss, message.ciphertext)
+	if err != nil || !(valid1 && valid2) {
+		return hs, []byte{}, false, err
+	}
+	*hs = state
+	return hs, plaintext, true, nil
 }
 
 func readMessageC(hs *handshakestate, message *messagebuffer) ([32]byte, []byte, bool, cipherstate, cipherstate, error) {
@@ -461,10 +535,19 @@ func readMessageC(hs *handshakestate, message *messagebuffer) ([32]byte, []byte,
 	var plaintext []byte
 	var valid2 bool = false
 	var valid1 bool = true
-	mixKey(&hs.ss, dh(hs.e.private_key, hs.rs))
-	_, plaintext, valid2, err = decryptAndHash(&hs.ss, message.ciphertext)
+	if len(message.ns) + len(message.ciphertext) > maxMessage {
+		err = errors.New("unsupported message length")
+		return emptyKey, []byte{}, false, cipherstate{}, cipherstate{}, err
+	}
+	state := *hs
+	mixKey(&state.ss, dh(state.e.private_key, state.rs))
+	_, plaintext, valid2, err = decryptAndHash(&state.ss, message.ciphertext)
+	if err != nil || !(valid1 && valid2) {
+		return emptyKey, []byte{}, false, cipherstate{}, cipherstate{}, err
+	}
+	*hs = state
 	cs1, cs2 := split(&hs.ss)
-	return hs.ss.h, plaintext, (valid1 && valid2), cs1, cs2, err
+	return hs.ss.h, plaintext, true, cs1, cs2, nil
 }
 
 func readMessageRegular(cs *cipherstate, message *messagebuffer) (*cipherstate, []byte, bool, error) {
@@ -500,26 +583,44 @@ func SendMessage(session *noisesession, message []byte) (*noisesession, messageb
 		return session, messageBuffer, errors.New("unsupported message length")
 	}
 	if session.mc == 0 {
+		if !session.i {
+			return session, messageBuffer, errors.New("invalid handshake turn")
+		}
 		_, messageBuffer, err = writeMessageA(&session.hs, message)
-	}
-	if session.mc == 1 {
+	} else if session.mc == 1 {
+		if session.i {
+			return session, messageBuffer, errors.New("invalid handshake turn")
+		}
 		_, messageBuffer, err = writeMessageB(&session.hs, message)
-	}
-	if session.mc == 2 {
-		session.h, messageBuffer, session.cs1, session.cs2, err = writeMessageC(&session.hs, message)
+	} else if session.mc == 2 {
+		if !session.i {
+			return session, messageBuffer, errors.New("invalid handshake turn")
+		}
+		var h [32]byte
+		var cs1, cs2 cipherstate
+		h, messageBuffer, cs1, cs2, err = writeMessageC(&session.hs, message)
+		if err != nil {
+			return session, messageBuffer, err
+		}
+		session.h = h
+		session.cs1 = cs1
+		session.cs2 = cs2
+		zeroizeKey(&session.hs.ss.cs.k)
+		zeroizeKey(&session.hs.ss.ck)
 		zeroizeKey(&session.hs.s.private_key)
 		zeroizeKey(&session.hs.e.private_key)
 		zeroizeKey(&session.hs.psk)
 		session.hs = handshakestate{}
-	}
-	if session.mc > 2 {
+	} else {
 		if session.i {
 			_, messageBuffer, err = writeMessageRegular(&session.cs1, message)
 		} else {
 			_, messageBuffer, err = writeMessageRegular(&session.cs2, message)
 		}
 	}
-	session.mc = session.mc + 1
+	if err == nil {
+		session.mc = session.mc + 1
+	}
 	return session, messageBuffer, err
 }
 
@@ -527,34 +628,53 @@ func RecvMessage(session *noisesession, message *messagebuffer) (*noisesession, 
 	var err error
 	var plaintext []byte
 	var valid bool
-	if len(message.ciphertext) > maxMessage {
+	if len(message.ns)+len(message.ciphertext) > maxMessage {
 		return session, plaintext, false, errors.New("unsupported message length")
 	}
 	if session.mc == 0 {
+		if session.i {
+			return session, plaintext, false, errors.New("invalid handshake turn")
+		}
 		_, plaintext, valid, err = readMessageA(&session.hs, message)
-	}
-	if session.mc == 1 {
+	} else if session.mc == 1 {
+		if !session.i {
+			return session, plaintext, false, errors.New("invalid handshake turn")
+		}
 		_, plaintext, valid, err = readMessageB(&session.hs, message)
-	}
-	if session.mc == 2 {
-		session.h, plaintext, valid, session.cs1, session.cs2, err = readMessageC(&session.hs, message)
+	} else if session.mc == 2 {
+		if session.i {
+			return session, plaintext, false, errors.New("invalid handshake turn")
+		}
+		var h [32]byte
+		var cs1, cs2 cipherstate
+		h, plaintext, valid, cs1, cs2, err = readMessageC(&session.hs, message)
+		if err != nil || !valid {
+			return session, plaintext, valid, err
+		}
+		session.h = h
+		session.cs1 = cs1
+		session.cs2 = cs2
+		zeroizeKey(&session.hs.ss.cs.k)
+		zeroizeKey(&session.hs.ss.ck)
 		zeroizeKey(&session.hs.s.private_key)
 		zeroizeKey(&session.hs.e.private_key)
 		zeroizeKey(&session.hs.psk)
 		session.hs = handshakestate{}
-	}
-	if session.mc > 2 {
+	} else {
 		if session.i {
 			_, plaintext, valid, err = readMessageRegular(&session.cs2, message)
 		} else {
 			_, plaintext, valid, err = readMessageRegular(&session.cs1, message)
 		}
 	}
-	session.mc = session.mc + 1
+	if err == nil && valid {
+		session.mc = session.mc + 1
+	}
 	return session, plaintext, valid, err
 }
 
 func main() {
+	failed := false
 	prologue, _ := hex.DecodeString("4a6f686e2047616c74")
 	var initStatic keypair
 	initStaticSk, _ := hex.DecodeString("e61ef9919cde45dd5f82166404bd08e38bceb5dfdfded0a34c8df7ed542214d1")
@@ -567,33 +687,59 @@ func main() {
 	initiatorSession := InitSession(true, prologue, initStatic, respStatic.public_key)
 	responderSession := InitSession(false, prologue, respStatic, initStatic.public_key)
 	payloadA, _ := hex.DecodeString("4c756477696720766f6e204d69736573")
-	_, messageA, _ := SendMessage(&initiatorSession, payloadA)
-	_, _, validA, _ := RecvMessage(&responderSession, &messageA)
+	_, messageA, sendErrA := SendMessage(&initiatorSession, payloadA)
+	_, plainA, validA, recvErrA := RecvMessage(&responderSession, &messageA)
+	if sendErrA != nil || recvErrA != nil || !validA || hex.EncodeToString(plainA) != "4c756477696720766f6e204d69736573" {
+		println("Sanity check FAIL on message A for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tA := "ca35def5ae56cec33dc2036731ab14896bc4c75dbb07a61f879f8e3afa4c79444c756477696720766f6e204d69736573"
 	payloadB, _ := hex.DecodeString("4d757272617920526f746862617264")
-	_, messageB, _ := SendMessage(&responderSession, payloadB)
-	_, _, validB, _ := RecvMessage(&initiatorSession, &messageB)
+	_, messageB, sendErrB := SendMessage(&responderSession, payloadB)
+	_, plainB, validB, recvErrB := RecvMessage(&initiatorSession, &messageB)
+	if sendErrB != nil || recvErrB != nil || !validB || hex.EncodeToString(plainB) != "4d757272617920526f746862617264" {
+		println("Sanity check FAIL on message B for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tB := "95ebc60d2b1fa672c1f46a8aa265ef51bfe38e7ccb39ec5be34069f14480884360b5c26407ac9c49514f9030b492eb9baaf08fd58beb387d45aa587dd82a9c"
 	payloadC, _ := hex.DecodeString("462e20412e20486179656b")
-	_, messageC, _ := SendMessage(&initiatorSession, payloadC)
-	_, _, validC, _ := RecvMessage(&responderSession, &messageC)
+	_, messageC, sendErrC := SendMessage(&initiatorSession, payloadC)
+	_, plainC, validC, recvErrC := RecvMessage(&responderSession, &messageC)
+	if sendErrC != nil || recvErrC != nil || !validC || hex.EncodeToString(plainC) != "462e20412e20486179656b" {
+		println("Sanity check FAIL on message C for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tC := "b8e820da2d8d81c2f5d6ba73be4e16c0324958e5ddf08b3f348a9b"
 	payloadD, _ := hex.DecodeString("4361726c204d656e676572")
-	_, messageD, _ := SendMessage(&responderSession, payloadD)
-	_, _, validD, _ := RecvMessage(&initiatorSession, &messageD)
+	_, messageD, sendErrD := SendMessage(&responderSession, payloadD)
+	_, plainD, validD, recvErrD := RecvMessage(&initiatorSession, &messageD)
+	if sendErrD != nil || recvErrD != nil || !validD || hex.EncodeToString(plainD) != "4361726c204d656e676572" {
+		println("Sanity check FAIL on message D for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tD := "aebb3ed7cf91c96bbd3b5651de7c81863605f49f6bc19b15a0760d"
 	payloadE, _ := hex.DecodeString("4a65616e2d426170746973746520536179")
-	_, messageE, _ := SendMessage(&initiatorSession, payloadE)
-	_, _, validE, _ := RecvMessage(&responderSession, &messageE)
+	_, messageE, sendErrE := SendMessage(&initiatorSession, payloadE)
+	_, plainE, validE, recvErrE := RecvMessage(&responderSession, &messageE)
+	if sendErrE != nil || recvErrE != nil || !validE || hex.EncodeToString(plainE) != "4a65616e2d426170746973746520536179" {
+		println("Sanity check FAIL on message E for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tE := "fdd6f3200a9a2ceb093d72d361bbcad7c8b31cf2ddbc89cd963c6225b23e3bf615"
 	payloadF, _ := hex.DecodeString("457567656e2042f6686d20766f6e2042617765726b")
-	_, messageF, _ := SendMessage(&responderSession, payloadF)
-	_, _, validF, _ := RecvMessage(&initiatorSession, &messageF)
+	_, messageF, sendErrF := SendMessage(&responderSession, payloadF)
+	_, plainF, validF, recvErrF := RecvMessage(&initiatorSession, &messageF)
+	if sendErrF != nil || recvErrF != nil || !validF || hex.EncodeToString(plainF) != "457567656e2042f6686d20766f6e2042617765726b" {
+		println("Sanity check FAIL on message F for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
 	tF := "6a729909637b51def424ab6e52a27b6b6c08208a6815884be14da5b28612295413800c0aeb"
-	if validA && validB && validC && validD && validE && validF {
+	if hex.EncodeToString(initiatorSession.h[:]) != "b388ce56aa8cc4249a2ff5162708b305c7e11a1b8890e86baeaea5dd64f8078d" || hex.EncodeToString(responderSession.h[:]) != "b388ce56aa8cc4249a2ff5162708b305c7e11a1b8890e86baeaea5dd64f8078d" {
+		println("Handshake hash FAIL for K1K1_25519_ChaChaPoly_BLAKE2s.")
+		failed = true
+	}
+	if !failed {
 		println("Sanity check PASS for K1K1_25519_ChaChaPoly_BLAKE2s.")
-	} else {
-		println("Sanity check FAIL for K1K1_25519_ChaChaPoly_BLAKE2s.")
 	}
 	cA := hex.EncodeToString(messageA.ne[:]) + hex.EncodeToString(messageA.ns) + hex.EncodeToString(messageA.ciphertext)
 	cB := hex.EncodeToString(messageB.ne[:]) + hex.EncodeToString(messageB.ns) + hex.EncodeToString(messageB.ciphertext)
@@ -607,6 +753,7 @@ func main() {
 		println("Test A: FAIL")
 		println("Expected: ", tA)
 		println("Actual:   ", cA)
+		failed = true
 	}
 	if tB == cB {
 		println("Test B: PASS")
@@ -614,6 +761,7 @@ func main() {
 		println("Test B: FAIL")
 		println("Expected: ", tB)
 		println("Actual:   ", cB)
+		failed = true
 	}
 	if tC == cC {
 		println("Test C: PASS")
@@ -621,6 +769,7 @@ func main() {
 		println("Test C: FAIL")
 		println("Expected: ", tC)
 		println("Actual:   ", cC)
+		failed = true
 	}
 	if tD == cD {
 		println("Test D: PASS")
@@ -628,6 +777,7 @@ func main() {
 		println("Test D: FAIL")
 		println("Expected: ", tD)
 		println("Actual:   ", cD)
+		failed = true
 	}
 	if tE == cE {
 		println("Test E: PASS")
@@ -635,6 +785,7 @@ func main() {
 		println("Test E: FAIL")
 		println("Expected: ", tE)
 		println("Actual:   ", cE)
+		failed = true
 	}
 	if tF == cF {
 		println("Test F: PASS")
@@ -642,5 +793,9 @@ func main() {
 		println("Test F: FAIL")
 		println("Expected: ", tF)
 		println("Actual:   ", cF)
+		failed = true
+	}
+	if failed {
+		os.Exit(1)
 	}
 }
