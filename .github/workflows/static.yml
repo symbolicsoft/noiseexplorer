@@ -35,11 +35,15 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Stage static site (dereference symlinks)
+        run: |
+          rm -rf _site
+          cp -RL html _site
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          # Upload only the "public" directory
-          path: 'html'
+          path: '_site'
 
       - name: Deploy to GitHub Pages
         id: deployment

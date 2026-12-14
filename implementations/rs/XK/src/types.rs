@@ -6,8 +6,8 @@ use crate::{
     consts::{DHLEN, EMPTY_KEY, HASHLEN, MAX_NONCE, forbidden_curve_values},
     error::NoiseError,
 };
-use hacl_star::curve25519;
 use rand::Rng;
+use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 use zeroize::Zeroize;
 
 fn decode_str_32(s: &str) -> Result<[u8; DHLEN], NoiseError> {
@@ -98,11 +98,9 @@ impl Key {
     }
     /// Derives a `PublicKey` from the `Key` and returns it.
     pub fn generate_public_key(private_key: &[u8; DHLEN]) -> PublicKey {
-        let mut output: [u8; DHLEN] = EMPTY_KEY;
-        output.copy_from_slice(private_key);
-        let pub_key = curve25519::SecretKey(output).get_public();
-        output.zeroize();
-        PublicKey::from_bytes(pub_key.0).unwrap_or_else(|_| PublicKey::empty())
+        let secret = StaticSecret::from(*private_key);
+        let pub_key = X25519PublicKey::from(&secret);
+        PublicKey::from_bytes(pub_key.to_bytes()).unwrap_or_else(|_| PublicKey::empty())
     }
 }
 impl Drop for Key {
@@ -238,11 +236,8 @@ impl PrivateKey {
     }
     /// Instantiates a new `PrivateKey` from an array of `DHLEN` bytes.
     pub fn from_bytes(k: [u8; DHLEN]) -> Self {
-        Self::from_hacl_secret_key(curve25519::SecretKey(k))
-    }
-    pub(crate) fn from_hacl_secret_key(hacl_secret: curve25519::SecretKey) -> Self {
         Self {
-            k: hacl_secret.0,
+            k,
         }
     }
     pub(crate) fn as_bytes(&self) -> [u8; DHLEN] {
@@ -278,7 +273,9 @@ impl PrivateKey {
         if self.is_empty() {
             return Err(NoiseError::InvalidKeyError);
         }
-        PublicKey::from_bytes(curve25519::SecretKey(self.k).get_public().0)
+        let secret = StaticSecret::from(self.k);
+        let pub_key = X25519PublicKey::from(&secret);
+        PublicKey::from_bytes(pub_key.to_bytes())
     }
 }
 impl Drop for PrivateKey {
@@ -308,7 +305,7 @@ impl std::str::FromStr for PrivateKey {
     /// ```
     fn from_str(key: &str) -> Result<Self, NoiseError> {
         let k = decode_str_32(key)?;
-        Ok(Self::from_hacl_secret_key(curve25519::SecretKey(k)))
+        Ok(Self::from_bytes(k))
     }
 }
 
@@ -454,11 +451,11 @@ impl Keypair {
         }
     }
     pub(crate) fn dh(&self, public_key: &[u8; DHLEN]) -> [u8; DHLEN] {
-        let mut output: [u8; DHLEN] = EMPTY_KEY;
         let mut sk = self.private_key.as_bytes();
-        curve25519::scalarmult(&mut output, &sk, public_key);
+        let secret = StaticSecret::from(sk);
         sk.zeroize();
-        output
+        let peer = X25519PublicKey::from(*public_key);
+        secret.diffie_hellman(&peer).to_bytes()
     }
     /// Checks if the `PrivateKey` field of a `Keypair` is empty and returns either `true` or `false` accordingly.
     pub fn is_empty(&self) -> bool {

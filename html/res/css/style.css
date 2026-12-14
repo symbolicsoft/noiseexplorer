@@ -365,6 +365,49 @@ div.arrows svg text.ellipsis {
 	text-anchor: middle;
 }
 
+div.diagramLegend {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	gap: 4px 10px;
+	margin-top: 20px;
+	padding-top: 12px;
+	border-top: 1px solid var(--noiseBorder);
+	font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.74rem;
+	color: var(--noiseMuted);
+}
+
+div.diagramLegend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+div.diagramLegend span.legendSep {
+	opacity: 0.5;
+}
+
+div.diagramLegend i.swatch {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+div.diagramLegend i.swatch.level0 {
+	background-color: var(--noiseRed);
+}
+
+div.diagramLegend i.swatch.level1 {
+	background-color: var(--noiseOrange);
+}
+
+div.diagramLegend i.swatch.level3 {
+	background-color: var(--noiseGreen);
+}
+
 /* Explanation & content card */
 
 div.resultsExplanation {
@@ -556,13 +599,13 @@ a#wasmLink:hover {
 
 a#pvActiveLink,
 a#pvPassiveLink {
-	background-image: url('/res/img/models.svg');
+	background-image: url('../img/models.svg');
 }
 
 a#goLink,
 a#rsLink,
 a#wasmLink {
-	background-image: url('/res/img/implementations.svg');
+	background-image: url('../img/implementations.svg');
 }
 
 a#pvActiveLink.parseInvalid,
@@ -621,6 +664,14 @@ p#patternSearchNotFound {
 
 p#patternSearchNotFound.visible {
 	display: block;
+}
+
+p#patternSearchCount {
+	text-align: center;
+	color: var(--noiseMuted);
+	font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.78rem;
+	margin: -12px 0 16px 0;
 }
 
 div.patternGrid {
@@ -722,6 +773,23 @@ div.footer span.footerCredits {
 div.results.detailed h2 {
 	color: #FFF;
 	border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+div.detailNav {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 16px;
+	margin-bottom: 16px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+	font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.82rem;
+}
+
+div.detailNav span.detailNavSteps {
+	color: rgba(255, 255, 255, 0.45);
 }
 
 div.results.detailed h3 {

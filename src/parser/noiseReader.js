@@ -181,7 +181,7 @@ const NOISEREADER = {
 				false: `<strong>Sanity of this result could not be verified.</strong>`
 			};
 			let phrase = [
-				`\n\t\t\t<h3>Message ${abc.toUpperCase()} <a href="/patterns/${name}/${abc.toUpperCase()}.html" class="detailedAnalysis">show detailed analysis</a></h3>`,
+				`\n\t\t\t<h3>Message ${abc.toUpperCase()} <a href="${abc.toUpperCase()}.html" class="detailedAnalysis">show detailed analysis</a></h3>`,
 				`<p>Message ${abc.toUpperCase()}, sent by the ${who}, ${authPhrases[authentication]}. ${confPhrases[confidentiality]}. ${sanPhrases[sanity]} <span class="resultNums">${authentication},${confidentiality}</span></p>`
 			].join('\n\t\t\t');
 			return phrase;
@@ -210,7 +210,7 @@ const NOISEREADER = {
 				let whom = (dir === 'recv') ? 'initiator' : 'responder';
 				return `<p>Message <span class="mono">${abc.toUpperCase()}</span> is the ${seq} message in the <span class="mono">${name}</span> Noise Handshake Pattern. It is sent from the ${who} to the ${whom}. In this detailed analysis, we attempt to give you some insight into the protocol logic underlying this message. The insight given here does not fully extend down to fully illustrate the exact state transformations conducted by the formal model, but it does describe them at least informally in order to help illustrate how Message <span class="mono">${abc.toUpperCase()}</span> affects the protocol.</p>`;
 			},
-			tokenTxt: (abc, dir, write, token) => {
+			tokenTxt: (abc, dir, write, token, hasPsk) => {
 				let who = (dir === 'send') ? 'initiator' : 'responder';
 				let whom = (dir === 'recv') ? 'initiator' : 'responder';
 				let letfunName = write ? `writeMessage` : `readMessage`;
@@ -232,6 +232,9 @@ const NOISEREADER = {
 								break;
 						};
 						return `<span class="mono">mixKey</span>, which calls the HKDF function using, as input, the existing <span class="mono">SymmetricState</span> key, and <span class="mono">dh(${dh})</span>, the Diffie-Hellman share calculated from the initiator's ${dhDesc}.`;
+					},
+					mixKeyEphemeral: () => {
+						return `<span class="mono">mixKey</span>, which in PSK mode also mixes the ephemeral public key into the chaining key via HKDF to ensure fresh key material prior to encrypting with a pre-shared key.`;
 					},
 					mixHash: (dir) => {
 						return `<span class="mono">mixHash</span>, which hashes the new key into the session hash.`;
@@ -284,6 +287,9 @@ const NOISEREADER = {
 						res = res.concat([
 							`<li>${stateFuns.mixHash(dir)}</li>`
 						]);
+						if (hasPsk) {
+							res.push(`<li>${stateFuns.mixKeyEphemeral()}</li>`);
+						}
 						break;
 					case 's':
 						res = res.concat([
@@ -319,7 +325,7 @@ const NOISEREADER = {
 				res.push('</ul></li></ul>');
 				return res;
 			},
-			analysisTxt: (name, abc, seq, dir, write, letfun, tokens) => {
+			analysisTxt: (name, abc, seq, dir, write, letfun, tokens, patternHasPsk) => {
 				let who = (dir === 'send') ? 'initiator' : 'responder';
 				let whom = (dir === 'recv') ? 'initiator' : 'responder';
 				let verb = write ? 'sending' : 'receiving';
@@ -336,14 +342,14 @@ const NOISEREADER = {
 						`<h4>How each token is processed by the ${write ? who : whom}:</h4>`
 					]);
 					tokens.forEach((token) => {
-						res = res.concat(htmlTemplates.detailed.tokenTxt(abc, dir, write, token));
+						res = res.concat(htmlTemplates.detailed.tokenTxt(abc, dir, write, token, patternHasPsk));
 					});
 				} else {
 					res = res.concat([
 						`<p>Since Message <span class="mono">${abc.toUpperCase()}</span> contains no tokens, it is considered purely an "AppData" type message meant to transfer encrypted payloads.</p>`
 					]);
 				}
-				if (tokens.indexOf('s') < 0) {
+				if (tokens.length && (tokens.indexOf('s') < 0)) {
 					res.push(`<p>If a static public key was communicated as part of this message, it would have been encrypted as <span class="mono">ns</span>. However, since the ${who} does not communicate a static public key here, that value is left empty.</p>`);
 				}
 				res.push(`<p>Message <span class="mono">${abc.toUpperCase()}</span>'s payload, which is modeled as the output of the function <span class="mono">msg_${abc}(${who}Identity, ${whom}Identity, sessionId)</span>, ${write ? 'is encrypted as' : 'is decrypted from'} <span class="mono">ciphertext</span>. This invokes the following operations:</p><ul>`);
@@ -648,14 +654,15 @@ const NOISEREADER = {
 				`In this query, we test for <em>strong forward secrecy</em> by checking if an active attacker is able to retrieve the payload plaintext only by compromising ${whom[0].toUpperCase()}${whom.substr(1)}'s ${longTermKeys[1]} before the protocol session.`,
 			]
 		};
+		let patternHasPsk = messagesPsk(pattern) >= 0;
 		analysisTxt = [
 			htmlTemplates.detailed.intro(pattern.name, abc, seq, dir),
 		];
 		analysisTxt = analysisTxt.concat(
-			htmlTemplates.detailed.analysisTxt(pattern.name, abc, seq, dir, true, writeMessage, tokens)
+			htmlTemplates.detailed.analysisTxt(pattern.name, abc, seq, dir, true, writeMessage, tokens, patternHasPsk)
 		);
 		analysisTxt = analysisTxt.concat(
-			htmlTemplates.detailed.analysisTxt(pattern.name, abc, seq, dir, false, readMessage, tokens)
+			htmlTemplates.detailed.analysisTxt(pattern.name, abc, seq, dir, false, readMessage, tokens, patternHasPsk)
 		);
 		analysisTxt = analysisTxt.concat([
 			`<h3>Queries and Results</h3>`,
@@ -677,9 +684,25 @@ const NOISEREADER = {
 				`<p>${queryExplanations.confidentiality[i]}</p>`
 			]);
 		}
+		let navSteps = [];
+		if (message > 0) {
+			let prevAbc = util.abc[message - 1].toUpperCase();
+			navSteps.push(`<a href="${prevAbc}.html">&larr; Message ${prevAbc}</a>`);
+		}
+		if (message < pattern.messages.length - 1) {
+			let nextAbc = util.abc[message + 1].toUpperCase();
+			navSteps.push(`<a href="${nextAbc}.html">Message ${nextAbc} &rarr;</a>`);
+		}
+		let navHtml = [
+			`<div class="detailNav">`,
+			`\t<a href="index.html">&larr; Back to ${pattern.name}</a>`,
+			navSteps.length ? `\t<span class="detailNavSteps">${navSteps.join(' &middot; ')}</span>` : ``,
+			`</div>`
+		].filter((l) => l.length > 0).join('\n\t\t\t');
 		return {
 			arrowSvg: arrowSvg.join('\n'),
 			analysisTxt: analysisTxt.join('\n'),
+			navHtml: navHtml,
 			title: `${pattern.name} - Message ${abc.toUpperCase()}`
 		}
 	}

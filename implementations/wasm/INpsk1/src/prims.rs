@@ -6,45 +6,47 @@ use crate::{
 	consts::{BLOCKLEN, DHLEN, EMPTY_HASH, HASHLEN, MAC_LENGTH},
 	utils::{from_slice_hashlen, prep_nonce},
 };
-use blake2_rfc::blake2s::Blake2s;
+use blake2::{Blake2s256, Digest};
+use chacha20poly1305::{aead::AeadInPlace, ChaCha20Poly1305, KeyInit, Nonce as AeadNonce, Tag};
 use zeroize::Zeroize;
 
-pub(crate) fn encrypt(k: [u8; DHLEN], n: u64, ad: &[u8], plaintext: &[u8], ciphertext: &mut [u8], mac: &mut [u8; MAC_LENGTH]) {
-	let mut cipher_text = Vec::with_capacity(plaintext.len());
-	let tag = chacha20_poly1305_aead::encrypt(&k, &prep_nonce(n), ad, plaintext, &mut cipher_text).unwrap();
-	mac.copy_from_slice(&tag[..16]);
-	ciphertext.copy_from_slice(&cipher_text[..]);
-	cipher_text.zeroize();
+pub(crate) fn encrypt(k: [u8; DHLEN], n: u64, ad: &[u8], in_out: &mut [u8], mac: &mut [u8; MAC_LENGTH]) {
+	let cipher = ChaCha20Poly1305::new(k.as_ref().into());
+	let nonce = prep_nonce(n);
+	let tag = cipher
+		.encrypt_in_place_detached(AeadNonce::from_slice(&nonce), ad, in_out)
+		.expect("ChaCha20Poly1305 encryption failed");
+	mac.copy_from_slice(tag.as_slice());
 }
 
-pub(crate) fn decrypt(k: [u8; DHLEN], n: u64, ad: &[u8], plaintext: &mut [u8], ciphertext: &[u8], mac: &[u8; MAC_LENGTH]) -> bool {
-	let mut plain_text = Vec::with_capacity(ciphertext.len());
-	if let Ok(()) = chacha20_poly1305_aead::decrypt(&k, &prep_nonce(n), ad, ciphertext, &mac[..], &mut plain_text) {
-		plaintext.copy_from_slice(&plain_text[..]);
-		plain_text.zeroize();
-		return true;
-	}
-	plain_text.zeroize();
-	false
+pub(crate) fn decrypt(k: [u8; DHLEN], n: u64, ad: &[u8], in_out: &mut [u8], mac: &[u8; MAC_LENGTH]) -> bool {
+	let cipher = ChaCha20Poly1305::new(k.as_ref().into());
+	let nonce = prep_nonce(n);
+	cipher
+		.decrypt_in_place_detached(
+			AeadNonce::from_slice(&nonce),
+			ad,
+			in_out,
+			Tag::from_slice(mac),
+		)
+		.is_ok()
 }
 
 pub(crate) fn hash(data: &[u8]) -> [u8; HASHLEN] {
-	let mut context = Blake2s::new(HASHLEN);
+	let mut context = Blake2s256::new();
 	context.update(data);
-	let hash = context.finalize();
-	from_slice_hashlen(hash.as_bytes())
+	from_slice_hashlen(context.finalize().as_slice())
 }
 
 pub(crate) fn hash_with_context(con: &[u8], data: &[u8]) -> [u8; HASHLEN] {
-	let mut context = Blake2s::new(HASHLEN);
+	let mut context = Blake2s256::new();
 	context.update(con);
 	context.update(data);
-	let hash = context.finalize();
-	from_slice_hashlen(hash.as_bytes())
+	from_slice_hashlen(context.finalize().as_slice())
 }
 
 pub(crate) fn hmac(key: &[u8], data: &[u8], out: &mut [u8]) {
-	let mut context = Blake2s::new(HASHLEN);
+	let mut context = Blake2s256::new();
 	let mut ipad = [0x36_u8; BLOCKLEN];
 	let mut opad = [0x5c_u8; BLOCKLEN];
 	let mut hashed_key = [0_u8; HASHLEN];
@@ -61,10 +63,10 @@ pub(crate) fn hmac(key: &[u8], data: &[u8], out: &mut [u8]) {
 	context.update(&ipad[..BLOCKLEN]);
 	context.update(data);
 	let inner_output = context.finalize();
-	context = Blake2s::new(HASHLEN);
-	context.update(&opad[..BLOCKLEN]);
-	context.update(&inner_output.as_bytes()[..HASHLEN]);
-	out.copy_from_slice(context.finalize().as_bytes());
+	let mut outer = Blake2s256::new();
+	outer.update(&opad[..BLOCKLEN]);
+	outer.update(inner_output.as_slice());
+	out.copy_from_slice(outer.finalize().as_slice());
 	ipad.zeroize();
 	opad.zeroize();
 	hashed_key.zeroize();

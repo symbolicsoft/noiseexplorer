@@ -21,6 +21,9 @@ members = [
 name = "noiseexplorer"
 version = "1.0.7"
 authors = ["Symbolic Software <georgio@symbolic.software>"]
+description = "Noise Explorer Rust workspace containing all 59 Noise Protocol Framework pattern implementations"
+license = "GPL-3.0-only"
+repository = "https://github.com/symbolicsoft/noiseexplorer"
 edition = "2024"
 
 [dependencies]

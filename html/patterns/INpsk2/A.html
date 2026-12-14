@@ -11,7 +11,6 @@
 	<link rel="icon" type="image/svg+xml" href="../../res/img/logo.svg" />
 	<link href="../../res/css/style.css" rel="stylesheet" />
 	<link href="../../res/css/fonts.css" rel="stylesheet" />
-	<script></script>
 </head>
 
 <body>
@@ -22,9 +21,9 @@
 	<div class="nav">
 		<span class="menu">menu</span>
 		<div class="navLinks">
-			<a href="../..">Design New Pattern</a>
-			<a href="../../patterns" class="currentNav">Explore Patterns</a>
-			<a href="../../cmd">Command-Line Tool</a>
+			<a href="../../">Design New Pattern</a>
+			<a href="../../patterns/" class="currentNav">Explore Patterns</a>
+			<a href="../../cmd/">Command-Line Tool</a>
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
@@ -42,6 +41,10 @@
 			</div>
 		</div>
 		<div class="resultsExplanation">
+			<div class="detailNav">
+				<a href="index.html">&larr; Back to INpsk2</a>
+				<span class="detailNavSteps"><a href="B.html">Message B &rarr;</a></span>
+			</div>
 			<h2>Message Pattern Analysis</h2>
 			<p>Message <span class="mono">A</span> is the first message in the <span class="mono">INpsk2</span> Noise Handshake Pattern. It is sent from the initiator to the responder. In this detailed analysis, we attempt to give you some insight into the protocol logic underlying this message. The insight given here does not fully extend down to fully illustrate the exact state transformations conducted by the formal model, but it does describe them at least informally in order to help illustrate how Message <span class="mono">A</span> affects the protocol.</p>
 <h3>Sending Message <span class="mono">A</span></h3>
@@ -63,6 +66,7 @@
 <li><span class="mono">e</span>: Signals that the initiator is sending a fresh ephemeral key share as part of this message. This token adds the following state transformations to <span class="mono">writeMessage_a</span>:</li>
 <li><ul>
 <li><span class="mono">mixHash</span>, which hashes the new key into the session hash.</li>
+<li><span class="mono">mixKey</span>, which in PSK mode also mixes the ephemeral public key into the chaining key via HKDF to ensure fresh key material prior to encrypting with a pre-shared key.</li>
 </ul></li></ul>
 <ul>
 <li><span class="mono">s</span>: Signals that the initiator is sending a static key share as part of this message. This token adds the following state transformations to <span class="mono">writeMessage_a</span>:</li>
@@ -92,6 +96,7 @@
 <li><span class="mono">e</span>: Signals that the responder is receiving a fresh ephemeral key share as part of this message. This token adds the following state transformations to <span class="mono">readMessage_a</span>:</li>
 <li><ul>
 <li><span class="mono">mixHash</span>, which hashes the new key into the session hash.</li>
+<li><span class="mono">mixKey</span>, which in PSK mode also mixes the ephemeral public key into the chaining key via HKDF to ensure fresh key material prior to encrypting with a pre-shared key.</li>
 </ul></li></ul>
 <ul>
 <li><span class="mono">s</span>: Signals that the responder is receiving a static key share as part of this message. This token adds the following state transformations to <span class="mono">readMessage_a</span>:</li>
@@ -135,7 +140,7 @@
 	<div class="footer">
 		<span class="about">about</span>
 		<span class="footerTitle">Noise Explorer</span>
-		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank" rel="noopener noreferrer">Symbolic Software</a> | <a href="https://www.inria.fr/" target="_blank" rel="noopener noreferrer">INRIA</a></span>
 	</div>
 </body>
 

@@ -59,9 +59,30 @@ let pvRender = (patternInput, parsedPattern, passive, pv, cb) => {
 	cb(pv.join('\n'));
 };
 
+let RES_BASE = (() => {
+	let scripts = document.getElementsByTagName('script');
+	for (let i = scripts.length - 1; i >= 0; i--) {
+		let src = scripts[i].getAttribute('src') || '';
+		let idx = src.indexOf('js/noiseWebIde.js');
+		if (idx >= 0) {
+			return src.slice(0, idx).replace(/\/$/, '');
+		}
+	}
+	return '/res';
+})();
+
+let handleFetchError = (err) => {
+	console.error('[NoiseExplorer]', err);
+	let status = $('patternInputParseStatus');
+	if (status) {
+		status.innerText = 'could not load template files. please try again.';
+		status.classList.add('parseInvalid');
+	}
+};
+
 let goRender = (patternInput, parsedPattern, go, cb) => {
 	let parsedGo = NOISE2GO.parse(parsedPattern);
-	fetch('/res/js/versions.json').then((response) => {
+	fetch(`${RES_BASE}/js/versions.json`).then((response) => {
 		if (!response.ok) {
 			throw new Error('HTTP error ' + response.status);
 		}
@@ -74,12 +95,12 @@ let goRender = (patternInput, parsedPattern, go, cb) => {
 		go[5] = go[5].replace('/* $NOISE2GO_R$ */', parsedGo.r);
 		go[6] = go[6].replace('/* $NOISE2GO_P$ */', parsedGo.p);
 		cb(go);
-	});
+	}).catch(handleFetchError);
 };
 
 let rsRender = (patternInput, parsedPattern, rs, cb) => {
 	let parsedRs = NOISE2RS.parse(parsedPattern);
-	fetch('/res/js/versions.json').then((response) => {
+	fetch(`${RES_BASE}/js/versions.json`).then((response) => {
 		if (!response.ok) {
 			throw new Error('HTTP error ' + response.status);
 		}
@@ -95,12 +116,12 @@ let rsRender = (patternInput, parsedPattern, rs, cb) => {
 		rs[9] = rs[9].replace(/\$NOISE2RS_N\$/g, lowerName);
 		rs[9] = rs[9].replace(/\$NOISE2RS_V\$/g, `${json.major_rust}.${json.minor_rust}.${json.patch_rust}`);
 		cb(rs);
-	});
+	}).catch(handleFetchError);
 };
 
 let wasmRender = (patternInput, parsedPattern, wasm, cb) => {
 	let parsedWasm = NOISE2WASM.parse(parsedPattern);
-	fetch('/res/js/versions.json').then((response) => {
+	fetch(`${RES_BASE}/js/versions.json`).then((response) => {
 		if (!response.ok) {
 			throw new Error('HTTP error ' + response.status);
 		}
@@ -119,7 +140,7 @@ let wasmRender = (patternInput, parsedPattern, wasm, cb) => {
 		wasm[11] = wasm[11].replace(/\$NOISE2WASM_N\$/g, lowerName);
 		wasm[11] = wasm[11].replace(/\$NOISE2WASM_V\$/g, `${json.major_wasm}.${json.minor_wasm}.${json.patch_wasm}`);
 		cb(wasm);
-	});
+	}).catch(handleFetchError);
 };
 
 let fetchTemplates = (urls, cb) => {
@@ -130,7 +151,7 @@ let fetchTemplates = (urls, cb) => {
 			}
 			return response.text();
 		}))
-	).then(cb);
+	).then(cb).catch(handleFetchError);
 };
 
 let getPv = (patternInput, parsedPattern, passive, cb) => {
@@ -146,7 +167,7 @@ let getPv = (patternInput, parsedPattern, passive, cb) => {
 		'8processes'
 	];
 	fetchTemplates(
-		pvTemplates.map((t) => `/res/pv/${t}.pv`),
+		pvTemplates.map((t) => `${RES_BASE}/pv/${t}.pv`),
 		(pv) => pvRender(patternInput, parsedPattern, passive, pv, cb)
 	);
 };
@@ -162,7 +183,7 @@ let getGo = (patternInput, parsedPattern, cb) => {
 		'6processes'
 	];
 	fetchTemplates(
-		goTemplates.map((t) => `/res/go/${t}.go`),
+		goTemplates.map((t) => `${RES_BASE}/go/${t}.go`),
 		(go) => goRender(patternInput, parsedPattern, go, cb)
 	);
 };
@@ -181,7 +202,7 @@ let getRs = (patternInput, parsedPattern, cb) => {
 		'9Cargo.toml'
 	];
 	fetchTemplates(
-		rsTemplates.map((t) => `/res/rs/${t}`),
+		rsTemplates.map((t) => `${RES_BASE}/rs/${t}`),
 		(rs) => rsRender(patternInput, parsedPattern, rs, cb)
 	);
 };
@@ -202,7 +223,7 @@ let getWasm = (patternInput, parsedPattern, cb) => {
 		'11README.md'
 	];
 	fetchTemplates(
-		wasmTemplates.map((t) => `/res/wasm/${t}`),
+		wasmTemplates.map((t) => `${RES_BASE}/wasm/${t}`),
 		(wasm) => wasmRender(patternInput, parsedPattern, wasm, cb)
 	);
 };
@@ -254,6 +275,7 @@ let processPatternKeyUp = (key) => {
 		let end = el.selectionEnd;
 		el.value = el.value.slice(0, start) + '  ' + el.value.slice(end);
 		el.selectionStart = el.selectionEnd = start + 2;
+		processPatternInput(el.value);
 	}
 };
 

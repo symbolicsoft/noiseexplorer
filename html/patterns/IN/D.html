@@ -11,7 +11,6 @@
 	<link rel="icon" type="image/svg+xml" href="../../res/img/logo.svg" />
 	<link href="../../res/css/style.css" rel="stylesheet" />
 	<link href="../../res/css/fonts.css" rel="stylesheet" />
-	<script></script>
 </head>
 
 <body>
@@ -22,9 +21,9 @@
 	<div class="nav">
 		<span class="menu">menu</span>
 		<div class="navLinks">
-			<a href="../..">Design New Pattern</a>
-			<a href="../../patterns" class="currentNav">Explore Patterns</a>
-			<a href="../../cmd">Command-Line Tool</a>
+			<a href="../../">Design New Pattern</a>
+			<a href="../../patterns/" class="currentNav">Explore Patterns</a>
+			<a href="../../cmd/">Command-Line Tool</a>
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
@@ -42,6 +41,10 @@
 			</div>
 		</div>
 		<div class="resultsExplanation">
+			<div class="detailNav">
+				<a href="index.html">&larr; Back to IN</a>
+				<span class="detailNavSteps"><a href="C.html">&larr; Message C</a></span>
+			</div>
 			<h2>Message Pattern Analysis</h2>
 			<p>Message <span class="mono">D</span> is the fourth message in the <span class="mono">IN</span> Noise Handshake Pattern. It is sent from the responder to the initiator. In this detailed analysis, we attempt to give you some insight into the protocol logic underlying this message. The insight given here does not fully extend down to fully illustrate the exact state transformations conducted by the formal model, but it does describe them at least informally in order to help illustrate how Message <span class="mono">D</span> affects the protocol.</p>
 <h3>Sending Message <span class="mono">D</span></h3>
@@ -55,7 +58,6 @@
 	let message_buffer = concat3(empty, empty, ciphertext) in
 	(hs1, message_buffer).</p>
 <p>Since Message <span class="mono">D</span> contains no tokens, it is considered purely an "AppData" type message meant to transfer encrypted payloads.</p>
-<p>If a static public key was communicated as part of this message, it would have been encrypted as <span class="mono">ns</span>. However, since the responder does not communicate a static public key here, that value is left empty.</p>
 <p>Message <span class="mono">D</span>'s payload, which is modeled as the output of the function <span class="mono">msg_d(responderIdentity, initiatorIdentity, sessionId)</span>, is encrypted as <span class="mono">ciphertext</span>. This invokes the following operations:</p><ul>
 <li><span class="mono">encryptWithAd</span>, which performs an authenticated encryption with added data (AEAD) on the transport payload using empty associated data.</li>
 </ul>
@@ -72,7 +74,6 @@
 		(hs1, plaintext, true)
 	).</p>
 <p>Since Message <span class="mono">D</span> contains no tokens, it is considered purely an "AppData" type message meant to transfer encrypted payloads.</p>
-<p>If a static public key was communicated as part of this message, it would have been encrypted as <span class="mono">ns</span>. However, since the responder does not communicate a static public key here, that value is left empty.</p>
 <p>Message <span class="mono">D</span>'s payload, which is modeled as the output of the function <span class="mono">msg_d(responderIdentity, initiatorIdentity, sessionId)</span>, is decrypted from <span class="mono">ciphertext</span>. This invokes the following operations:</p><ul>
 <li><span class="mono">decryptWithAd</span>, which performs an authenticated decryption with added data (AEAD) on the transport payload using empty associated data.</li>
 </ul>
@@ -110,7 +111,7 @@
 	<div class="footer">
 		<span class="about">about</span>
 		<span class="footerTitle">Noise Explorer</span>
-		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank" rel="noopener noreferrer">Symbolic Software</a> | <a href="https://www.inria.fr/" target="_blank" rel="noopener noreferrer">INRIA</a></span>
 	</div>
 </body>
 

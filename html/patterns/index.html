@@ -15,11 +15,11 @@
 		let $ = (id) => { return document.getElementById(id) };
 		window.addEventListener('load', () => {
 			$('patternSearch').value = '';
-			$('patternSearch').addEventListener('input', (event) => {
-				let value = $('patternSearch').value.toLowerCase();
+			$('patternSearch').addEventListener('input', () => {
+				let value = $('patternSearch').value.trim().toLowerCase();
 				let entries = document.getElementsByClassName('patternEntry');
+				let visible = entries.length;
 				if (value.length) {
-					let visible = entries.length;
 					for (let i = 0; i < entries.length; i++) {
 						let name = entries[i].innerText.split(':')[0].toLowerCase();
 						if (name.includes(value)) {
@@ -29,6 +29,7 @@
 							visible--;
 						}
 					}
+					$('patternSearchCount').innerText = `Showing ${visible} of ${entries.length} patterns`;
 					if (visible) {
 						$('patternSearchNotFound').classList.remove('visible');
 					} else {
@@ -38,6 +39,7 @@
 					for (let i = 0; i < entries.length; i++) {
 						entries[i].classList.remove('hidden');
 					}
+					$('patternSearchCount').innerText = '';
 					$('patternSearchNotFound').classList.remove('visible');
 				}
 			});
@@ -53,44 +55,45 @@
 	<div class="nav">
 		<span class="menu">menu</span>
 		<div class="navLinks">
-			<a href="..">Design New Pattern</a>
+			<a href="../">Design New Pattern</a>
 			<a href="#" class="currentNav">Explore Patterns</a>
-			<a href="../cmd">Command-Line Tool</a>
+			<a href="../cmd/">Command-Line Tool</a>
 			<a href="https://eprint.iacr.org/2018/766">Scientific Paper</a>
 		</div>
 	</div>
 	<div class="results singleColumn">
 		<div class="resultsExplanation">
 			<h2>Explore Noise Pattern Analysis Results</h2>
-			<p>Click on a Noise pattern in order to view its full analysis results using the <a href="https://bblanche.gitlabpages.inria.fr/proverif/" target="_blank">ProVerif</a> symbolic protocol verifier. Analyses are carried out under both an active and passive attacker with a malicious principal. Security queries include tests for authentication (key compromise impersonation resistance, etc.) and confidentiality (strong forward secrecy, weak forward secrecy, etc.)</p>
-			<input type="text" id="patternSearch" placeholder="Search patterns by name..." />
+			<p>Click on a Noise pattern in order to view its full analysis results using the <a href="https://bblanche.gitlabpages.inria.fr/proverif/" target="_blank" rel="noopener noreferrer">ProVerif</a> symbolic protocol verifier. Analyses are carried out under both an active and passive attacker with a malicious principal. Security queries include tests for authentication (key compromise impersonation resistance, etc.) and confidentiality (strong forward secrecy, weak forward secrecy, etc.)</p>
+			<input type="text" id="patternSearch" placeholder="Search patterns by name..." aria-label="Search patterns by name" />
+			<p id="patternSearchCount" aria-live="polite"></p>
 			<p id="patternSearchNotFound">Noise Handshake Pattern not found.</p>
 			<div class="patternGrid">
-			<a href="/patterns/IK" class="patternEntry">
+			<a href="IK/" class="patternEntry">
 				IK:
 				&lt;- s
 				...
 				-&gt; e, es, s, ss
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/IN" class="patternEntry">
+			<a href="IN/" class="patternEntry">
 				IN:
 				-&gt; e, s
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/IX" class="patternEntry">
+			<a href="IX/" class="patternEntry">
 				IX:
 				-&gt; e, s
 				&lt;- e, ee, se, s, es
 			</a>
-			<a href="/patterns/K" class="patternEntry">
+			<a href="K/" class="patternEntry">
 				K:
 				-&gt; s
 				&lt;- s
 				...
 				-&gt; e, es, ss
 			</a>
-			<a href="/patterns/KK" class="patternEntry">
+			<a href="KK/" class="patternEntry">
 				KK:
 				-&gt; s
 				&lt;- s
@@ -98,44 +101,44 @@
 				-&gt; e, es, ss
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/KN" class="patternEntry">
+			<a href="KN/" class="patternEntry">
 				KN:
 				-&gt; s
 				...
 				-&gt; e
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/KX" class="patternEntry">
+			<a href="KX/" class="patternEntry">
 				KX:
 				-&gt; s
 				...
 				-&gt; e
 				&lt;- e, ee, se, s, es
 			</a>
-			<a href="/patterns/N" class="patternEntry">
+			<a href="N/" class="patternEntry">
 				N:
 				&lt;- s
 				...
 				-&gt; e, es
 			</a>
-			<a href="/patterns/NK" class="patternEntry">
+			<a href="NK/" class="patternEntry">
 				NK:
 				&lt;- s
 				...
 				-&gt; e, es 
 				&lt;- e, ee
 			</a>
-			<a href="/patterns/NN" class="patternEntry">
+			<a href="NN/" class="patternEntry">
 				NN:
 				-&gt; e
 				&lt;- e, ee
 			</a>
-			<a href="/patterns/NX" class="patternEntry">
+			<a href="NX/" class="patternEntry">
 				NX:
 				-&gt; e
 				&lt;- e, ee, s, es
 			</a>
-			<a href="/patterns/XK" class="patternEntry">
+			<a href="XK/" class="patternEntry">
 				XK:
 				&lt;- s
 				...
@@ -143,38 +146,38 @@
 				&lt;- e, ee
 				-&gt; s, se
 			</a>
-			<a href="/patterns/XN" class="patternEntry">
+			<a href="XN/" class="patternEntry">
 				XN:
 				-&gt; e
 				&lt;- e, ee
 				-&gt; s, se
 			</a>
-			<a href="/patterns/XX" class="patternEntry">
+			<a href="XX/" class="patternEntry">
 				XX:
 				-&gt; e
 				&lt;- e, ee, s, es
 				-&gt; s, se
 			</a>
-			<a href="/patterns/NK1" class="patternEntry">
+			<a href="NK1/" class="patternEntry">
 				NK1:
 				&lt;- s
 				...
 				-&gt; e
 				&lt;- e, ee, es
 			</a>
-			<a href="/patterns/NX1" class="patternEntry">
+			<a href="NX1/" class="patternEntry">
 				NX1:
 				-&gt; e
 				&lt;- e, ee, s
 				-&gt; es
 			</a>
-			<a href="/patterns/X" class="patternEntry">
+			<a href="X/" class="patternEntry">
 				X:
 				&lt;- s
 				...
 				-&gt; e, es, s, ss
 			</a>
-			<a href="/patterns/X1K" class="patternEntry">
+			<a href="X1K/" class="patternEntry">
 				X1K:
 				&lt;- s
 				...
@@ -183,7 +186,7 @@
 				-&gt; s
 				&lt;- se
 			</a>
-			<a href="/patterns/XK1" class="patternEntry">
+			<a href="XK1/" class="patternEntry">
 				XK1:
 				&lt;- s
 				...
@@ -191,7 +194,7 @@
 				&lt;- e, ee, es
 				-&gt; s, se
 			</a>
-			<a href="/patterns/X1K1" class="patternEntry">
+			<a href="X1K1/" class="patternEntry">
 				X1K1:
 				&lt;- s
 				...
@@ -200,34 +203,34 @@
 				-&gt; s
 				&lt;- se
 			</a>
-			<a href="/patterns/X1N" class="patternEntry">
+			<a href="X1N/" class="patternEntry">
 				X1N:
 				-&gt; e
 				&lt;- e, ee
 				-&gt; s
 				&lt;- se
 			</a>
-			<a href="/patterns/X1X" class="patternEntry">
+			<a href="X1X/" class="patternEntry">
 				X1X:
 				-&gt; e
 				&lt;- e, ee, s, es
 				-&gt; s
 				&lt;- se
 			</a>
-			<a href="/patterns/XX1" class="patternEntry">
+			<a href="XX1/" class="patternEntry">
 				XX1:
 				-&gt; e
 				&lt;- e, ee, s
 				-&gt; es, s, se
 			</a>
-			<a href="/patterns/X1X1" class="patternEntry">
+			<a href="X1X1/" class="patternEntry">
 				X1X1:
 				-&gt; e
 				&lt;- e, ee, s
 				-&gt; es, s
 				&lt;- se
 			</a>
-			<a href="/patterns/K1N" class="patternEntry">
+			<a href="K1N/" class="patternEntry">
 				K1N:
 				-&gt; s
 				...
@@ -235,7 +238,7 @@
 				&lt;- e, ee
 				-&gt; se
 			</a>
-			<a href="/patterns/K1K" class="patternEntry">
+			<a href="K1K/" class="patternEntry">
 				K1K:
 				-&gt; s
 				&lt;- s
@@ -244,7 +247,7 @@
 				&lt;- e, ee
 				-&gt; se
 			</a>
-			<a href="/patterns/KK1" class="patternEntry">
+			<a href="KK1/" class="patternEntry">
 				KK1:
 				-&gt; s
 				&lt;- s
@@ -252,7 +255,7 @@
 				-&gt; e
 				&lt;- e, ee, se, es
 			</a>
-			<a href="/patterns/K1K1" class="patternEntry">
+			<a href="K1K1/" class="patternEntry">
 				K1K1:
 				-&gt; s
 				&lt;- s
@@ -261,7 +264,7 @@
 				&lt;- e, ee, es
 				-&gt; se
 			</a>
-			<a href="/patterns/K1X" class="patternEntry">
+			<a href="K1X/" class="patternEntry">
 				K1X:
 				-&gt; s
 				...
@@ -269,7 +272,7 @@
 				&lt;- e, ee, s, es
 				-&gt; se
 			</a>
-			<a href="/patterns/KX1" class="patternEntry">
+			<a href="KX1/" class="patternEntry">
 				KX1:
 				-&gt; s
 				...
@@ -277,7 +280,7 @@
 				&lt;- e, ee, se, s
 				-&gt; es
 			</a>
-			<a href="/patterns/K1X1" class="patternEntry">
+			<a href="K1X1/" class="patternEntry">
 				K1X1:
 				-&gt; s
 				...
@@ -285,13 +288,13 @@
 				&lt;- e, ee, s
 				-&gt; se, es
 			</a>
-			<a href="/patterns/I1N" class="patternEntry">
+			<a href="I1N/" class="patternEntry">
 				I1N:
 				-&gt; e, s
 				&lt;- e, ee
 				-&gt; se
 			</a>
-			<a href="/patterns/I1K" class="patternEntry">
+			<a href="I1K/" class="patternEntry">
 				I1K:
 				&lt;- s
 				...
@@ -299,14 +302,14 @@
 				&lt;- e, ee
 				-&gt; se
 			</a>
-			<a href="/patterns/IK1" class="patternEntry">
+			<a href="IK1/" class="patternEntry">
 				IK1:
 				&lt;- s
 				...
 				-&gt; e, s
 				&lt;- e, ee, se, es
 			</a>
-			<a href="/patterns/I1K1" class="patternEntry">
+			<a href="I1K1/" class="patternEntry">
 				I1K1:
 				&lt;- s
 				...
@@ -314,79 +317,79 @@
 				&lt;- e, ee, es
 				-&gt; se
 			</a>
-			<a href="/patterns/I1X" class="patternEntry">
+			<a href="I1X/" class="patternEntry">
 				I1X:
 				-&gt; e, s
 				&lt;- e, ee, s, es
 				-&gt; se
 			</a>
-			<a href="/patterns/IX1" class="patternEntry">
+			<a href="IX1/" class="patternEntry">
 				IX1:
 				-&gt; e, s
 				&lt;- e, ee, se, s
 				-&gt; es
 			</a>
-			<a href="/patterns/I1X1" class="patternEntry">
+			<a href="I1X1/" class="patternEntry">
 				I1X1:
 				-&gt; e, s
 				&lt;- e, ee, s
 				-&gt; se, es
 			</a>
-			<a href="/patterns/Npsk0" class="patternEntry">
+			<a href="Npsk0/" class="patternEntry">
 				Npsk0:
 				&lt;- s
 				...
 				-&gt; psk, e, es
 			</a>
-			<a href="/patterns/Kpsk0" class="patternEntry">
+			<a href="Kpsk0/" class="patternEntry">
 				Kpsk0:
 				-&gt; s
 				&lt;- s
 				...
 				-&gt; psk, e, es, ss
 			</a>
-			<a href="/patterns/Xpsk1" class="patternEntry">
+			<a href="Xpsk1/" class="patternEntry">
 				Xpsk1:
 				&lt;- s
 				...
 				-&gt; e, es, s, ss, psk
 			</a>
-			<a href="/patterns/NNpsk0" class="patternEntry">
+			<a href="NNpsk0/" class="patternEntry">
 				NNpsk0:
 				-&gt; psk, e
 				&lt;- e, ee
 			</a>
-			<a href="/patterns/NNpsk2" class="patternEntry">
+			<a href="NNpsk2/" class="patternEntry">
 				NNpsk2:
 				-&gt; e
 				&lt;- e, ee, psk
 			</a>
-			<a href="/patterns/NKpsk0" class="patternEntry">
+			<a href="NKpsk0/" class="patternEntry">
 				NKpsk0:
 				&lt;- s
 				...
 				-&gt; psk, e, es
 				&lt;- e, ee
 			</a>
-			<a href="/patterns/NKpsk2" class="patternEntry">
+			<a href="NKpsk2/" class="patternEntry">
 				NKpsk2:
 				&lt;- s
 				...
 				-&gt; e, es
 				&lt;- e, ee, psk
 			</a>
-			<a href="/patterns/NXpsk2" class="patternEntry">
+			<a href="NXpsk2/" class="patternEntry">
 				NXpsk2:
 				-&gt; e
 				&lt;- e, ee, s, es, psk
 			</a>
-			<a href="/patterns/XNpsk3" class="patternEntry">
+			<a href="XNpsk3/" class="patternEntry">
 				XNpsk3:
 				-&gt; e
 				&lt;- e, ee
 				-&gt; s, se, psk
 			</a>
-			<a href="/patterns/XKpsk3" class="patternEntry">
+			<a href="XKpsk3/" class="patternEntry">
 				XKpsk3:
 				&lt;- s
 				...
@@ -394,27 +397,27 @@
 				&lt;- e, ee
 				-&gt; s, se, psk
 			</a>
-			<a href="/patterns/XXpsk3" class="patternEntry">
+			<a href="XXpsk3/" class="patternEntry">
 				XXpsk3:
 				-&gt; e
 				&lt;- e, ee, s, es
 				-&gt; s, se, psk
 			</a>
-			<a href="/patterns/KNpsk0" class="patternEntry">
+			<a href="KNpsk0/" class="patternEntry">
 				KNpsk0:
 				-&gt; s
 				...
 				-&gt; psk, e
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/KNpsk2" class="patternEntry">
+			<a href="KNpsk2/" class="patternEntry">
 				KNpsk2:
 				-&gt; s
 				...
 				-&gt; e
 				&lt;- e, ee, se, psk
 			</a>
-			<a href="/patterns/KKpsk0" class="patternEntry">
+			<a href="KKpsk0/" class="patternEntry">
 				KKpsk0:
 				-&gt; s
 				&lt;- s
@@ -422,7 +425,7 @@
 				-&gt; psk, e, es, ss
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/KKpsk2" class="patternEntry">
+			<a href="KKpsk2/" class="patternEntry">
 				KKpsk2:
 				-&gt; s
 				&lt;- s
@@ -430,38 +433,38 @@
 				-&gt; e, es, ss
 				&lt;- e, ee, se, psk
 			</a>
-			<a href="/patterns/KXpsk2" class="patternEntry">
+			<a href="KXpsk2/" class="patternEntry">
 				KXpsk2:
 				-&gt; s
 				...
 				-&gt; e
 				&lt;- e, ee, se, s, es, psk
 			</a>
-			<a href="/patterns/INpsk1" class="patternEntry">
+			<a href="INpsk1/" class="patternEntry">
 				INpsk1:
 				-&gt; e, s, psk
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/INpsk2" class="patternEntry">
+			<a href="INpsk2/" class="patternEntry">
 				INpsk2:
 				-&gt; e, s
 				&lt;- e, ee, se, psk
 			</a>
-			<a href="/patterns/IKpsk1" class="patternEntry">
+			<a href="IKpsk1/" class="patternEntry">
 				IKpsk1:
 				&lt;- s
 				...
 				-&gt; e, es, s, ss, psk
 				&lt;- e, ee, se
 			</a>
-			<a href="/patterns/IKpsk2" class="patternEntry">
+			<a href="IKpsk2/" class="patternEntry">
 				IKpsk2:
 				&lt;- s
 				...
 				-&gt; e, es, s, ss
 				&lt;- e, ee, se, psk
 			</a>
-			<a href="/patterns/IXpsk2" class="patternEntry">
+			<a href="IXpsk2/" class="patternEntry">
 				IXpsk2:
 				-&gt; e, s
 				&lt;- e, ee, se, s, es, psk
@@ -472,7 +475,7 @@
 	<div class="footer">
 		<span class="about">about</span>
 		<span class="footerTitle">Noise Explorer</span>
-		<span class="footerCredits"><a href="https://symbolic.software" target="_blank">Symbolic Software</a> | <a href="http://prosecco.gforge.inria.fr/" target="_blank">INRIA</a></span>
+		<span class="footerCredits"><a href="https://symbolic.software" target="_blank" rel="noopener noreferrer">Symbolic Software</a> | <a href="https://www.inria.fr/" target="_blank" rel="noopener noreferrer">INRIA</a></span>
 	</div>
 </body>
 

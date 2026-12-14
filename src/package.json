@@ -7,7 +7,6 @@
 	"repository": "https://github.com/symbolicsoft/noiseexplorer",
 	"license": "GPL-3.0",
 	"dependencies": {
-		"conventional-commits-parser": "^3.2.4",
 		"minimist": "^1.2.8",
 		"pegjs": "^0.10.0"
 	}

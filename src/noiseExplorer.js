@@ -376,6 +376,7 @@ if (ARGV.hasOwnProperty('render')) {
 			.replace(/\$NOISERENDER_T\$/g, json.name)
 			.replace(/\$NOISERENDER_R\$/g, html.arrowSvg)
 			.replace(/\$NOISERENDER_A\$/g, html.analysisTxt)
+			.replace(/\$NOISERENDER_N\$/g, html.navHtml)
 			.replace(/\$NOISERENDER_I\$/g, html.title);
 		WRITEFILE(PATH.join(outDir, `${UTIL.abc[i].toUpperCase()}.html`), detailOutput);
 	});
@@ -458,6 +459,11 @@ if (ARGV.hasOwnProperty('web')) {
 				if (statErr) {
 					res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
 					res.end('Not Found');
+					return;
+				}
+				if (stats.isDirectory() && !decodedPath.endsWith('/')) {
+					res.writeHead(301, { 'Location': `${decodedPath}/${parsedUrl.search}` });
+					res.end();
 					return;
 				}
 				let targetPath = stats.isDirectory() ? PATH.join(fsPath, 'index.html') : fsPath;

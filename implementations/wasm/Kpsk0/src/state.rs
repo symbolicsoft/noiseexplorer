@@ -57,12 +57,9 @@ impl CipherState {
 	) -> Result<(), NoiseError> {
 		let nonce = self.n.get_value()?;
 		if self.has_key() {
-			let mut ciphertext: Vec<u8> = vec![0u8; in_out.len()];
 			let mut key_bytes = self.k.as_bytes();
-			encrypt(key_bytes, nonce, ad, in_out, &mut ciphertext[..], mac);
+			encrypt(key_bytes, nonce, ad, in_out, mac);
 			key_bytes.zeroize();
-			in_out.copy_from_slice(&ciphertext[..]);
-			ciphertext.zeroize();
 			self.n.increment();
 			return Ok(());
 		}
@@ -74,17 +71,13 @@ impl CipherState {
 	) -> Result<(), NoiseError> {
 		let nonce = self.n.get_value()?;
 		if self.has_key() {
-			let mut plaintext: Vec<u8> = vec![0u8; in_out.len()];
 			let mut key_bytes = self.k.as_bytes();
-			let ok = decrypt(key_bytes, nonce, ad, &mut plaintext[..], in_out, mac);
+			let ok = decrypt(key_bytes, nonce, ad, in_out, mac);
 			key_bytes.zeroize();
 			if ok {
-				in_out.copy_from_slice(&plaintext[..]);
-				plaintext.zeroize();
 				self.n.increment();
 				return Ok(());
 			}
-			plaintext.zeroize();
 			return Err(NoiseError::DecryptionError);
 		}
 		Err(NoiseError::EmptyKeyError)
@@ -95,20 +88,19 @@ impl CipherState {
 		if !self.has_key() {
 			return;
 		}
-		let mut out: [u8; DHLEN] = [0_u8; DHLEN];
+		let mut in_out = EMPTY_KEY;
 		let mut key_bytes = self.k.as_bytes();
 		encrypt(
 			key_bytes,
 			MAX_NONCE,
 			&ZEROLEN[..],
-			&EMPTY_KEY[..],
-			&mut out[..],
+			&mut in_out[..],
 			&mut [0u8; 16],
 		);
 		key_bytes.zeroize();
 		self.k.clear();
-		self.k = Key::from_bytes(out);
-		out.zeroize();
+		self.k = Key::from_bytes(in_out);
+		in_out.zeroize();
 	}
 
 	pub(crate) fn write_message_regular(

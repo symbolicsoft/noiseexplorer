@@ -20,13 +20,15 @@ jobs:
         npm install
         make parser
 
-    - name: Verify CLI and parser
+    - name: Verify CLI, parser (Node + UMD), and release dry-run
       run: |
+        set -e
         cd src
         node noiseExplorer.js --help
         for pattern in ../patterns/*.noise; do
           node noiseExplorer.js --generate=json --pattern="$pattern" >/dev/null
         done
+        node util/release.js patch --dry-run
 
   rust:
     runs-on: ubuntu-latest
@@ -41,19 +43,21 @@ jobs:
       uses: dtolnay/rust-toolchain@master
       with:
         toolchain: ${{ matrix.rust-version }}
+        components: clippy
 
     - name: Cache dependencies
       uses: actions/cache@v4
       with:
         path: ~/.cargo/registry
-        key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-cargo-${{ hashFiles('implementations/rs/**/Cargo.toml') }}
 
-    - name: Build
+    - name: Clippy
+      if: matrix.rust-version == 'stable'
       run: |
         cd implementations/rs
-        cargo build --all
+        cargo clippy --all-targets -- -D warnings
 
-    - name: Test
+    - name: Build and Test
       run: |
         cd implementations/rs
         cargo test --all
@@ -69,19 +73,16 @@ jobs:
       with:
         go-version: 'stable'
 
-    - name: Run Go tests
+    - name: Run Go vet and all 59 pattern tests
       run: |
         set -e
         cd implementations/go/tests
+        go mod init noiseexplorertests
+        go mod tidy
+        go vet ./...
         for pattern in */; do
           name="$(basename "$pattern")"
-          (
-            cd "$pattern"
-            go mod init "$name"
-            go mod tidy
-            go vet ./...
-            go run "$name.noise.go"
-          )
+          go run "$pattern/$name.noise.go"
         done
 
   rust-wasm:
@@ -95,8 +96,9 @@ jobs:
       with:
         toolchain: stable
         targets: wasm32-unknown-unknown
+        components: clippy
 
-    - name: Check and test Wasm crates
+    - name: Check, lint, and test Wasm crates
       env:
         CARGO_TARGET_DIR: ${{ github.workspace }}/implementations/wasm/target
       run: |
@@ -106,6 +108,7 @@ jobs:
           [ -f "$pattern/Cargo.toml" ] || continue
           (
             cd "$pattern"
+            cargo clippy --all-targets -- -D warnings
             cargo check --target wasm32-unknown-unknown
             cargo test --lib
           )

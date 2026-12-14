@@ -290,6 +290,9 @@ func reKey(cs *cipherstate) *cipherstate {
 	}
 	e := encrypt(cs.k, math.MaxUint64, []byte{}, emptyKey[:])
 	copy(cs.k[:], e)
+	for i := range e {
+		e[i] = 0
+	}
 	return cs
 }
 

@@ -6,9 +6,9 @@ use crate::{
     consts::{DHLEN, EMPTY_KEY, HASHLEN, MAX_NONCE, forbidden_curve_values},
     error::NoiseError,
 };
-use crypto::curve25519;
 use getrandom::fill as getrandom;
 use wasm_bindgen::prelude::*;
+use x25519_dalek::{PublicKey as X25519PublicKey, StaticSecret};
 use zeroize::Zeroize;
 
 fn decode_str_32(s: &str) -> Result<[u8; DHLEN], NoiseError> {
@@ -100,7 +100,9 @@ impl Key {
     }
     /// Derives a `PublicKey` from the `Key` and returns it.
     pub fn generate_public_key(&self) -> PublicKey {
-        PublicKey::from_bytes(curve25519::curve25519_base(&self.k[..])).unwrap_or_else(|_| PublicKey::empty())
+        let secret = StaticSecret::from(self.k);
+        let pub_key = X25519PublicKey::from(&secret);
+        PublicKey::from_bytes(pub_key.to_bytes()).unwrap_or_else(|_| PublicKey::empty())
     }
 }
 impl Drop for Key {
@@ -273,7 +275,9 @@ impl PrivateKey {
         if self.is_empty() {
             return Err(NoiseError::InvalidKeyError);
         }
-        PublicKey::from_bytes(curve25519::curve25519_base(&self.k[..]))
+        let secret = StaticSecret::from(self.k);
+        let pub_key = X25519PublicKey::from(&secret);
+        PublicKey::from_bytes(pub_key.to_bytes())
     }
 }
 impl Drop for PrivateKey {
@@ -452,9 +456,10 @@ impl Keypair {
 
     pub(crate) fn dh(&self, public_key: &[u8; DHLEN]) -> [u8; DHLEN] {
         let mut sk = self.private_key.as_bytes();
-        let output = curve25519::curve25519(&sk, public_key);
+        let secret = StaticSecret::from(sk);
         sk.zeroize();
-        output
+        let peer = X25519PublicKey::from(*public_key);
+        secret.diffie_hellman(&peer).to_bytes()
     }
     /// Checks if the `PrivateKey` field of a `Keypair` is empty and returns either `true` or `false` accordingly.
     pub fn is_empty(&self) -> bool {
