@@ -10,7 +10,7 @@ X1K:
   <-
 */
 
-// Implementation Version: 1.0.7
+// Implementation Version: 1.0.8
 
 /* ---------------------------------------------------------------- *
  * PARAMETERS                                                       *

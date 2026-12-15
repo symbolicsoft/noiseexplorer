@@ -1,5 +1,5 @@
 # [Noise Explorer](https://noiseexplorer.com)
-## Version 1.0.7, based on Noise Protocol Revision 34.
+## Version 1.0.8, based on Noise Protocol Revision 34.
 
 ### Overview
 The Noise Explorer command-line tool can parse Noise Handshake Patterns according to the original specification. It can generate cryptographic models for formal verification, including security queries, top-level processes and malicious principals, for testing against an active or passive attacker. Noise Explorer can also generate fully functional discrete implementations for any Noise Handshake Pattern, written in the [Go](https://go.dev) and [Rust](https://www.rust-lang.org) programming languages, as well as [WebAssembly](https://webassembly.org) binaries.
@@ -18,7 +18,7 @@ Noise Explorer can also render results from the ProVerif output into an elegant 
 
 ```
 $> node noiseExplorer --help
-Noise Explorer version 1.0.7 (specification revision 34)
+Noise Explorer version 1.0.8 (specification revision 34)
 Noise Explorer has three individual modes: generation, rendering and web interface.
 
 Generation:
