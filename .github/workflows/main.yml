@@ -1,115 +1,171 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   node:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '22'
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
 
-    - name: Install dependencies and build parser
-      run: |
-        cd src
-        npm install
-        make parser
+      - name: Install dependencies and build parser
+        run: |
+          set -euo pipefail
+          cd src
+          npm install
+          make parser
 
-    - name: Verify CLI, parser (Node + UMD), and release dry-run
-      run: |
-        set -e
-        cd src
-        node noiseExplorer.js --help
-        for pattern in ../patterns/*.noise; do
-          node noiseExplorer.js --generate=json --pattern="$pattern" >/dev/null
-        done
-        node util/release.js patch --dry-run
+      - name: Verify CLI, parser (Node + UMD), html symlinks, and release dry-run
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          test -z "$(find -L html -type l)"
+          cd src
+          node noiseExplorer.js --help
+          node - <<'EOF'
+          const fs = require('fs'), vm = require('vm');
+          const ctx = {};
+          vm.runInNewContext(fs.readFileSync('parser/noiseParser.js', 'utf8'), ctx);
+          if (!ctx.NOISEPARSER || typeof ctx.NOISEPARSER.parse !== 'function') {
+            throw new Error('UMD global NOISEPARSER.parse missing');
+          }
+          ctx.NOISEPARSER.parse(fs.readFileSync('../patterns/XX.noise', 'utf8'));
+          EOF
+          count=0
+          for pattern in ../patterns/*.noise; do
+            node noiseExplorer.js --generate=json --pattern="$pattern" >/dev/null
+            count=$((count + 1))
+          done
+          test "$count" -gt 0
+          node util/release.js patch --dry-run
 
   rust:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         rust-version: [stable, beta, nightly]
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: ${{ matrix.rust-version }}
-        components: clippy
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust-version }}
+          components: ${{ matrix.rust-version == 'stable' && 'clippy' || '' }}
 
-    - name: Cache dependencies
-      uses: actions/cache@v4
-      with:
-        path: ~/.cargo/registry
-        key: ${{ runner.os }}-cargo-${{ hashFiles('implementations/rs/**/Cargo.toml') }}
+      - name: Cache Cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+          key: ${{ runner.os }}-cargo-${{ matrix.rust-version }}-${{ hashFiles('implementations/rs/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ matrix.rust-version }}-
+            ${{ runner.os }}-cargo-
 
-    - name: Clippy
-      if: matrix.rust-version == 'stable'
-      run: |
-        cd implementations/rs
-        cargo clippy --all-targets -- -D warnings
+      - name: Clippy
+        if: matrix.rust-version == 'stable'
+        run: |
+          cd implementations/rs
+          cargo clippy --all-targets -- -D warnings
 
-    - name: Build and Test
-      run: |
-        cd implementations/rs
-        cargo test --all
+      - name: Build and Test
+        run: |
+          cd implementations/rs
+          cargo test --all
 
   go:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-    - name: Setup Go
-      uses: actions/setup-go@v5
-      with:
-        go-version: 'stable'
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+          cache: false
 
-    - name: Run Go vet and all 59 pattern tests
-      run: |
-        set -e
-        cd implementations/go/tests
-        go mod init noiseexplorertests
-        go mod tidy
-        go vet ./...
-        for pattern in */; do
-          name="$(basename "$pattern")"
-          go run "$pattern/$name.noise.go"
-        done
+      - name: Run Go vet and all pattern tests
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd implementations/go/tests
+          go mod init noiseexplorertests
+          go mod tidy
+          go vet ./...
+          count=0
+          for pattern in */; do
+            name="${pattern%/}"
+            go run "$name/$name.noise.go"
+            count=$((count + 1))
+          done
+          test "$count" -gt 0
 
   rust-wasm:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v7
 
-    - name: Setup Rust
-      uses: dtolnay/rust-toolchain@master
-      with:
-        toolchain: stable
-        targets: wasm32-unknown-unknown
-        components: clippy
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+          components: clippy
 
-    - name: Check, lint, and test Wasm crates
-      env:
-        CARGO_TARGET_DIR: ${{ github.workspace }}/implementations/wasm/target
-      run: |
-        set -e
-        cd implementations/wasm
-        for pattern in ./*/; do
-          [ -f "$pattern/Cargo.toml" ] || continue
-          (
-            cd "$pattern"
-            cargo clippy --all-targets -- -D warnings
-            cargo check --target wasm32-unknown-unknown
-            cargo test --lib
-          )
-        done
+      - name: Cache Cargo registry
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+          key: ${{ runner.os }}-cargo-wasm-${{ hashFiles('implementations/wasm/**/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-wasm-
+            ${{ runner.os }}-cargo-
+
+      - name: Check, lint, and test Wasm crates
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/implementations/wasm/target
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd implementations/wasm
+          count=0
+          for pattern in ./*/; do
+            [ -f "$pattern/Cargo.toml" ] || continue
+            (
+              cd "$pattern"
+              cargo clippy --all-targets -- -D warnings
+              cargo check --target wasm32-unknown-unknown
+              cargo test --lib
+            )
+            count=$((count + 1))
+          done
+          test "$count" -gt 0
